@@ -1,0 +1,438 @@
+.view-content.youglish-view {
+  padding: var(--youglish-view-padding, 8px);
+}
+
+.oblish-lookup-header {
+  display: grid;
+  gap: 8px;
+  padding-block-end: 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.oblish-lookup-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.oblish-lookup-form > input {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.oblish-lookup-tools,
+.oblish-lookup-buttons,
+.oblish-settings-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.oblish-lookup-tools button,
+.oblish-lookup-form button {
+  min-block-size: 32px;
+}
+
+.oblish-lookup-language {
+  margin-inline-start: auto;
+}
+
+.oblish-lookup-language,
+.oblish-result-heading > span {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.oblish-result-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block: 12px 6px;
+}
+
+.oblish-result-heading > h2 {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-ui-large, 1.2em);
+}
+
+.youglish-view .youglish-player-frame {
+  display: block;
+  width: 100%;
+  height: var(--youglish-player-height, 75vh);
+  border: 0;
+  margin-top: 12px;
+}
+
+.youglish-dictionary-result {
+  margin-block: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+}
+
+.youglish-dictionary-result > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-inline: -12px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border-radius: inherit;
+  font-weight: var(--font-semibold);
+  list-style: none;
+}
+
+.youglish-dictionary-result > summary::-webkit-details-marker {
+  display: none;
+}
+
+.youglish-dictionary-result > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border: solid var(--text-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  margin-inline-end: 4px;
+}
+
+.youglish-dictionary-result[open] {
+  padding-bottom: 12px;
+}
+
+.youglish-dictionary-result[open] > summary {
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.youglish-dictionary-result[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.youglish-dictionary-result > summary:hover {
+  background: var(--background-modifier-hover);
+}
+
+.youglish-dictionary-result > summary:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.youglish-dictionary-entry {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: #fff;
+}
+
+.youglish-settings {
+  --youglish-settings-font-size: var(--font-ui-small);
+}
+
+.youglish-settings :is(.setting-item-name, .setting-item-description, table, input, select, button) {
+  font-size: var(--youglish-settings-font-size);
+  line-height: 1.4;
+}
+
+.oblish-settings-nav {
+  margin-block-end: 14px;
+}
+
+.oblish-settings-section {
+  padding: 10px 14px;
+  margin-block-end: 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.oblish-settings-section > h2 {
+  margin: 0 0 6px;
+  font-size: var(--font-ui-medium, 1.1em);
+  font-weight: var(--font-semibold);
+}
+
+.oblish-settings-section .setting-item {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.oblish-settings-section .setting-item-control {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+
+.oblish-settings-section .setting-item-control :is(select, input) {
+  max-inline-size: 100%;
+}
+
+.youglish-dictionary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 8px;
+}
+
+.youglish-dictionary-table-wrap {
+  overflow-x: auto;
+}
+
+.youglish-dictionary-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.youglish-dictionary-table :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.youglish-dictionary-table th {
+  font-weight: var(--font-semibold);
+}
+
+.youglish-dictionary-table :is(thead, th[scope="rowgroup"]) {
+  background: var(--background-secondary);
+}
+
+.youglish-dictionary-table :is(input[type="text"], select, button) {
+  min-height: 30px;
+}
+
+.youglish-dictionary-table button {
+  margin: 2px;
+}
+
+.youglish-dictionary-table input[type="text"] {
+  width: 9em;
+}
+
+.youglish-dictionary-table:not(.oblish-dictionary-sources) td:nth-child(3) input,
+.oblish-dictionary-sources td:nth-child(4) input {
+  width: 16em;
+}
+
+.oblish-dictionary-order {
+  display: flex;
+  gap: 4px;
+}
+
+.oblish-dictionary-order > button {
+  min-inline-size: 28px;
+  margin: 0;
+}
+
+.youglish-vocabulary-tag-picker > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  color: var(--text-normal);
+  list-style: none;
+}
+
+.youglish-vocabulary-tag-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.youglish-vocabulary-tag-picker > summary::after {
+  content: "▾";
+  color: var(--text-muted);
+}
+
+.youglish-tag-count {
+  padding: 0 5px;
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  font-size: var(--font-ui-smaller);
+}
+
+.youglish-tag-panel {
+  width: min(230px, 100%);
+  box-sizing: border-box;
+  margin-top: 5px;
+  padding: 6px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+}
+
+.youglish-tag-panel > input {
+  width: 100%;
+}
+
+.youglish-tag-options {
+  max-height: 10em;
+  overflow: auto;
+  margin-block: 4px;
+}
+
+.youglish-vocabulary-tag-picker label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.youglish-vocabulary-tag-picker label:hover {
+  background: var(--background-modifier-hover);
+}
+
+.youglish-tag-footer {
+  padding-top: 4px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.youglish-vocabulary-tag-picker [hidden] {
+  display: none;
+}
+
+.youglish-vocabulary-settings {
+  margin-block: 12px;
+}
+
+.oblish-lookup-history {
+  margin-block: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.oblish-lookup-history > summary {
+  cursor: pointer;
+  font-weight: var(--font-semibold);
+}
+
+.oblish-history-filters > input,
+.oblish-history-controls > input {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+.oblish-history-controls {
+  align-items: center;
+}
+
+.oblish-history-count {
+  margin-block: 0.4em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.oblish-lookup-history-list {
+  list-style: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin-block: 0.4em;
+  block-size: var(--oblish-history-height, 30vh);
+  overflow-x: hidden;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+.oblish-lookup-history-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2, 8px);
+  margin-block: 0.25em;
+}
+
+.oblish-lookup-history-list .oblish-history-query {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: auto;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.youglish-note-entry {
+  display: block;
+  box-sizing: border-box;
+  inline-size: var(--oblish-note-width, 65%);
+  max-inline-size: 100%;
+  margin-block: 0.2em;
+  padding-inline: var(--oblish-note-padding, 8px);
+  font-family: var(--font-text, inherit);
+  font-size: calc(var(--font-text-size, 1em) * var(--oblish-note-font-scale, 1));
+  line-height: var(--line-height-normal, 1.5);
+}
+
+.youglish-note-entry > summary {
+  min-height: 0;
+  margin-inline: calc(-1 * var(--oblish-note-padding, 8px));
+  padding: calc(var(--oblish-note-padding, 8px) * 0.3) var(--oblish-note-padding, 8px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.youglish-note-entry[open] {
+  padding-bottom: var(--oblish-note-padding, 8px);
+}
+
+.youglish-note-entry[open] > summary {
+  margin-bottom: 0.45em;
+}
+
+.youglish-note-entry-content > .youglish-dictionary-entry {
+  min-height: 2em;
+  max-height: var(--oblish-note-height, 420px);
+  box-sizing: border-box;
+}
+
+.youglish-editor-dictation {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 6px 8px;
+}
+
+.youglish-editor-dictation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.youglish-dictation-diff {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 5px;
+}
+
+.youglish-letter-correct {
+  color: var(--text-success);
+}
+
+.youglish-letter-wrong,
+.youglish-letter-extra {
+  color: var(--text-error);
+  text-decoration: line-through;
+}
+
+.youglish-letter-missing {
+  color: var(--text-accent);
+  text-decoration: underline dashed;
+}
+
+.youglish-dictation-answer {
+  color: var(--text-muted);
+}

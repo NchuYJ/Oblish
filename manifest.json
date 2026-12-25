@@ -1,0 +1,10 @@
+{
+	"id": "oblish",
+	"name": "Oblish",
+	"version": "1.0.0",
+	"minAppVersion": "1.8.0",
+	"description": "Look up words in local and web dictionaries, save vocabulary, and practice dictation.",
+	"author": "NchuYJ",
+	"authorUrl": "https://github.com/NchuYJ",
+	"isDesktopOnly": false
+}
