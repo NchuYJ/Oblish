@@ -1,7 +1,7 @@
 {
 	"id": "oblish",
 	"name": "vocablab",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.8.7",
 	"description": "Look up words in local and web dictionaries, save vocabulary, and practice dictation.",
 	"author": "NchuYJ",
