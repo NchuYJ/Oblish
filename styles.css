@@ -157,7 +157,7 @@
   border-radius: var(--radius-m);
 }
 
-.oblish-settings-section > h2 {
+.oblish-settings-section > .setting-item-heading {
   margin: 0 0 6px;
   font-size: var(--font-ui-medium, 1.1em);
   font-weight: var(--font-semibold);

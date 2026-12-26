@@ -17,7 +17,8 @@ export function parseAttachmentsFolder(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const path = value.trim().replace(/\\/g, "/").replace(/\/+$/, "");
   const valid = path.split("/").every((part) => part && !part.startsWith(".") && !/[. ]$/.test(part)
-    && !/[<>:"|?*\x00-\x1f]/.test(part) && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
+    && !/[<>:"|?*]/.test(part) && !Array.from(part).some((character) => character.charCodeAt(0) < 32)
+    && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
   return valid ? path : undefined;
 }
 
@@ -81,7 +82,7 @@ export async function moveAttachments(vault: Vault, destination: string, commit:
   if (target instanceof TFolder && target.children.some((file) =>
     ATTACHMENT_FILES.some(([, name]) => file.name.toLowerCase() === name)
     || files.some((sourceFile) => sourceFile.name.toLowerCase() === file.name.toLowerCase()))) {
-    throw new Error("The destination already contains Oblish data or a matching export. Choose another folder.");
+    throw new Error("The destination already contains vocablab data or a matching export. Choose another folder.");
   }
   await ensureAttachmentFolder(vault, destination);
 

@@ -1,5 +1,4 @@
 import { isYouGlishLanguage } from "./settings";
-import type { YouGlishLanguage } from "./settings";
 
 export function startPlayerServer(): { origin: Promise<string>; close: () => void } {
   const { createServer } = require("node:http") as typeof import("node:http");
@@ -24,7 +23,7 @@ export function startPlayerServer(): { origin: Promise<string>; close: () => voi
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
       "Referrer-Policy": "strict-origin-when-cross-origin",
-    }).end(widgetPage(query, language));
+    }).end(PLAYER_PAGE);
   });
 
   const origin = new Promise<string>((resolve, reject) => {
@@ -42,18 +41,16 @@ export function startPlayerServer(): { origin: Promise<string>; close: () => voi
   return { origin, close: () => { server.close(); } };
 }
 
-function widgetPage(query: string, language: YouGlishLanguage): string {
-  // Escape "<" so editor text cannot terminate the inline script.
-  const searchTerm = JSON.stringify(query).replace(/</g, "\\u003c");
-  return `<!doctype html>
-<html lang="zh-CN">
+const PLAYER_PAGE = `<!doctype html>
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <body>
-  <p id="status" role="status">loading YouGlish…</p>
+  <p id="status" role="status">Loading YouGlish…</p>
   <div id="player"></div>
   <script>
     const status = document.getElementById("status");
+    const params = new URLSearchParams(window.location.search);
     const timer = setTimeout(() => {
       status.textContent = "YouGlish response timeout. You can open the website through the link above.";
     }, 15000);
@@ -69,7 +66,7 @@ function widgetPage(query: string, language: YouGlishLanguage): string {
             },
           },
         });
-        widget.fetch(${searchTerm}, ${JSON.stringify(language)});
+        widget.fetch(params.get("q"), params.get("lang") ?? "english");
       } catch {
         showLoadError();
       }
@@ -77,13 +74,9 @@ function widgetPage(query: string, language: YouGlishLanguage): string {
 
     function showLoadError() {
       clearTimeout(timer);
-      status.textContent = "can not load YouGlish. You can open the website through the link above.";
+      status.textContent = "Could not load YouGlish. You can open the website through the link above.";
     }
-    const script = document.createElement("script");
-    script.src = "https://youglish.com/public/emb/widget.js";
-    script.onerror = showLoadError;
-    document.head.append(script);
   </script>
+  <script src="https://youglish.com/public/emb/widget.js"></script>
 </body>
 </html>`;
-}

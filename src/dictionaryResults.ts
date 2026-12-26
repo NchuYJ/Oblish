@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { App, Editor, Notice, Platform } from "obsidian";
 import { lookupLocal } from "./localDictionary";
 import { renderDictionaryEntry } from "./dictionaryEntryView";
@@ -84,7 +85,7 @@ function addActions(
 ): void {
   const actions = container.createDiv({ cls: "youglish-dictionary-actions" });
   const insert = getEditor && actions.createEl("button", { text: "Insert into note" });
-  insert?.addEventListener("click", async () => {
+  insert?.addEventListener("click", asyncUi(async () => {
     const editor = getEditor?.();
     if (!editor) {
       new Notice("Run the lookup again from the note where you want to insert the result.");
@@ -116,7 +117,7 @@ function addActions(
     } finally {
       insert.disabled = false;
     }
-  });
+  }));
   const tags = actions.createEl("details", { cls: "youglish-vocabulary-tag-picker" });
   const summary = tags.createEl("summary");
   summary.createSpan({ text: "Vocabulary tags" });
@@ -174,7 +175,7 @@ function addActions(
     if (!data.tags.length) {
       search.hidden = true;
       footer.hidden = true;
-      options.createEl("p", { text: "Create tags under Oblish settings → Vocabulary." });
+      options.createEl("p", { text: "Create tags under vocablab settings → Vocabulary." });
     }
     const noMatches = options.createEl("p", { text: "No matching tags." });
     noMatches.hidden = true;
@@ -205,7 +206,7 @@ function addActions(
     void pendingTags.then(() => { if (tags.open && !search.hidden) search.focus(); });
   });
   const add = actions.createEl("button", { text: "Add to vocabulary" });
-  add.addEventListener("click", async () => {
+  add.addEventListener("click", asyncUi(async () => {
     add.disabled = true;
     try {
       await pendingTags;
@@ -231,11 +232,11 @@ function addActions(
     } finally {
       add.disabled = false;
     }
-  });
+  }));
 }
 
 function entryMarkdown(query: string, text: string): string {
-  const escape = (line: string) => line.replace(/[\\<>&*_`~\[\]#|]/g, "\\$&");
+  const escape = (line: string) => line.replace(/[\\<>&*_`~[\]#|]/g, "\\$&");
   return `### ${escape(query)}\n${text.split(/\r?\n/).map((line) => `> ${escape(line)}`).join("\n")}\n`;
 }
 

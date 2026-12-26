@@ -45,6 +45,10 @@ jobs:
               run: |
                   tag="${GITHUB_REF#refs/tags/}"
 
+                  if gh release view "$tag" >/dev/null 2>&1; then
+                    exit 0
+                  fi
+
                   gh release create "$tag" \
                     --title="$tag" \
                     --draft \

@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { App, TFile, Vault } from "obsidian";
 import { renderDictionaryEntry } from "./dictionaryEntryView";
 import { lookupLocal } from "./localDictionary";
@@ -49,8 +50,8 @@ interface IndexedReference extends EntryReference { id: string; referenceCount?:
 
 function readIndex(text: string): IndexedReference[] {
   const index: unknown = JSON.parse(text);
-  if (!Array.isArray(index) || index.some((item) => !item ||
-    !["id", "sourceId", "dictionary", "word"].every((key) => typeof item[key] === "string" && item[key]))) {
+  if (!Array.isArray(index) || !index.every((item: unknown): item is IndexedReference => isRecord(item) &&
+    ["id", "sourceId", "dictionary", "word"].every((key) => typeof item[key] === "string" && item[key]))) {
     throw new Error("The shared dictionary reference index is invalid.");
   }
   return index;
@@ -212,14 +213,14 @@ export async function renderNoteEntry(
       const dictionaryName = dictionary?.name.trim() || (reference.dictionary === SINGLE_DICTIONARY
         ? filename : reference.dictionary);
       title.textContent = `${reference.word} · ${dictionaryName?.replace(/\.mdx$/i, "") || "Dictionary"}`;
-      renderWhenOpen(async () => {
+      renderWhenOpen(asyncUi(async () => {
         try {
           const entry = await resolveReference(vault, reference, dictionaries, profile);
           if (card.isConnected) renderDictionaryEntry(content, entry, true);
         } catch (error) {
           content.createEl("p", { text: error instanceof Error ? error.message : String(error) });
         }
-      });
+      }));
       return;
     }
 
@@ -227,17 +228,18 @@ export async function renderNoteEntry(
     if (!/^YouGlish attachments\/[\da-f-]{36}\.json$/i.test(path)) throw new Error("Invalid dictionary attachment.");
     const file = vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) throw new Error("Dictionary attachment is missing.");
-    const snapshot = JSON.parse(await vault.cachedRead(file));
-    if (!snapshot || typeof snapshot.html !== "string" || typeof snapshot.css !== "string") {
+    const snapshot: unknown = JSON.parse(await vault.cachedRead(file));
+    if (!isRecord(snapshot) || typeof snapshot.html !== "string" || typeof snapshot.css !== "string") {
       throw new Error("Dictionary attachment is invalid.");
     }
+    const { html, css, audio } = snapshot;
     renderWhenOpen(() => renderDictionaryEntry(content, {
       dictionary: "Dictionary entry",
-      html: snapshot.html,
-      css: snapshot.css,
+      html,
+      css,
       text: "",
       loadAudio: (resource) => {
-        const url: unknown = snapshot.audio?.[resource];
+        const url = isRecord(audio) ? audio[resource] : undefined;
         return typeof url === "string" && /^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+=*$/i.test(url)
           ? url : undefined;
       },
@@ -246,3 +248,4 @@ export async function renderNoteEntry(
     content.createEl("p", { text: error instanceof Error ? error.message : String(error) });
   }
 }
+import { isRecord } from "./jsonValues";

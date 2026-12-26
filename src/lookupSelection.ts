@@ -19,9 +19,9 @@ export function selectedText(doc: Document): string {
 }
 
 export async function selectedWebViewText(container: HTMLElement): Promise<string> {
-  const webview = container.querySelector("webview") as (HTMLElement & {
+  const webview = container.querySelector<HTMLElement & {
     executeJavaScript?: (code: string) => Promise<unknown>;
-  }) | null;
+  }>("webview");
   try {
     const text = await webview?.executeJavaScript?.("window.getSelection()?.toString() ?? ''");
     return typeof text === "string" ? text : "";

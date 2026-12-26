@@ -26,15 +26,15 @@ export function parseTags(value: string): string[] {
 
 export function parseVocabulary(text: string): Vocabulary {
   if (!text.trim()) return { tags: [], words: [] };
-  const data = JSON.parse(text);
-  if (!data || !Array.isArray(data.tags) || !Array.isArray(data.words)
-    || data.tags.some((tag: unknown) => typeof tag !== "string")) {
+  const data: unknown = JSON.parse(text);
+  if (!isRecord(data) || !isStringArray(data.tags) || !Array.isArray(data.words)) {
     throw new Error("Invalid vocabulary JSON. Expected tags and words.");
   }
   const vocabulary: Vocabulary = { tags: parseTags(data.tags.join(" ")), words: [] };
-  for (const entry of data.words) {
-    if (!entry || typeof entry.word !== "string" || !entry.word.trim() || !Array.isArray(entry.tags)
-      || entry.tags.some((tag: unknown) => typeof tag !== "string")) throw new Error("Invalid vocabulary word.");
+  for (const entry of data.words as unknown[]) {
+    if (!isRecord(entry) || typeof entry.word !== "string" || !entry.word.trim() || !isStringArray(entry.tags)) {
+      throw new Error("Invalid vocabulary word.");
+    }
     saveWord(vocabulary, entry.word, parseTags(entry.tags.join(" ")), {
       language: typeof entry.language === "string" && entry.language ? entry.language : undefined,
       referenceId: typeof entry.referenceId === "string" && /^[\da-f-]{36}$/i.test(entry.referenceId) ? entry.referenceId : undefined,
@@ -93,3 +93,4 @@ export async function updateVocabulary(vault: Vault, update: (data: Vocabulary) 
 export function serializeVocabulary(data: Vocabulary): string {
   return JSON.stringify(data, null, 2) + "\n";
 }
+import { isRecord, isStringArray } from "./jsonValues";

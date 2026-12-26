@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { LOOKUP_HISTORY_KEY, lookupKey, readLookupHistory, saveLookupWords } from "./lookupHistory";
@@ -117,7 +118,7 @@ export function createLookupHistoryPanel(
     }
     updateSelection();
   });
-  save.addEventListener("click", async () => {
+  save.addEventListener("click", asyncUi(async () => {
     if (saving || selected.size === 0) return;
     saving = true;
     const batch = rows.filter(({ key }) => selected.has(key));
@@ -134,7 +135,7 @@ export function createLookupHistoryPanel(
       saving = false;
       updateSelection();
     }
-  });
+  }));
   panel.addEventListener("toggle", render);
   return render;
 }

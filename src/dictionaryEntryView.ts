@@ -1,13 +1,14 @@
+import { asyncUi } from "./asyncUi";
 import { Notice } from "obsidian";
 import type { LocalEntry } from "./localDictionary";
 import { audioLabel, describeAudio } from "./dictionaryAudio";
+import { parseDictionaryHtml } from "./dictionaryHtml";
 
 export function renderDictionaryEntry(container: HTMLElement, entry: LocalEntry, editorTypography = false): void {
-  const template = container.ownerDocument.createElement("template");
-  template.innerHTML = entry.html;
-  template.content.querySelectorAll("meta, base, link, iframe, frame, object, embed, script, form, svg, noscript")
+  const content = parseDictionaryHtml(entry.html);
+  content.querySelectorAll("meta, base, link, iframe, frame, object, embed, script, form, svg, noscript, template")
     .forEach((element) => element.remove());
-  for (const element of Array.from(template.content.querySelectorAll("*"))) {
+  for (const element of Array.from(content.querySelectorAll("*"))) {
     for (const attribute of Array.from(element.attributes)) {
       if (/^(on|href$|src$|srcset$|target$|action$|formaction$|ping$)/i.test(attribute.name)) {
         element.removeAttribute(attribute.name);
@@ -22,6 +23,10 @@ export function renderDictionaryEntry(container: HTMLElement, entry: LocalEntry,
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc?.body || !doc.head) return;
+
+    const range = content.ownerDocument.createRange();
+    range.selectNodeContents(content);
+    doc.body.append(range.extractContents());
 
     const stylesheet = doc.createElement("style");
     stylesheet.textContent = entry.css;
@@ -57,7 +62,7 @@ export function renderDictionaryEntry(container: HTMLElement, entry: LocalEntry,
         : pronunciation.accent ?? "▶";
       badge.setAttribute("aria-hidden", "true");
       link.appendChild(badge);
-      link.addEventListener("click", async (event) => {
+      link.addEventListener("click", asyncUi(async (event) => {
         event.preventDefault();
         let url: string | undefined;
         try {
@@ -78,7 +83,7 @@ export function renderDictionaryEntry(container: HTMLElement, entry: LocalEntry,
           audio.controls = true;
           doc.body.prepend(audio);
         }
-      });
+      }));
     }
 
     const fit = () => {
@@ -112,6 +117,6 @@ export function renderDictionaryEntry(container: HTMLElement, entry: LocalEntry,
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'">
-    </head><body>${template.innerHTML}</body></html>`;
+    </head><body></body></html>`;
   container.appendChild(frame);
 }

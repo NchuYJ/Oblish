@@ -3,6 +3,7 @@ import type { MDX } from "js-mdict";
 import { dictionaryFiles, fileName } from "./localDictionaryFiles";
 import { describeAudio } from "./dictionaryAudio";
 import type { DictionaryAudio } from "./dictionaryAudio";
+import { parseDictionaryHtml } from "./dictionaryHtml";
 
 export interface LocalEntry {
   dictionary: string;
@@ -20,7 +21,6 @@ export async function reverseLookupLocal(
 ): Promise<void> {
   const access = dictionaryFiles(vault, location);
   const needle = query.normalize("NFKC").toLowerCase();
-  const template = document.createElement("template");
   const matched = new Set<string>();
   for (const file of access.files) {
     if (signal.aborted || matched.size >= limit) return;
@@ -38,9 +38,9 @@ export async function reverseLookupLocal(
         const bytes = dictionary.lookupRecordByKeyBlock(key);
         const html = dictionary.meta.decoder.decode(bytes);
         if (html.startsWith("@@@LINK=")) continue;
-        template.innerHTML = html;
-        template.content.querySelectorAll("script, style").forEach((element) => element.remove());
-        const definition = template.content.textContent?.normalize("NFKC").toLowerCase();
+        const content = parseDictionaryHtml(html);
+        content.querySelectorAll("script, style").forEach((element) => element.remove());
+        const definition = content.textContent?.normalize("NFKC").toLowerCase();
         if (definition?.includes(needle)) {
           matched.add(key.keyText);
           addMatch(key.keyText);
@@ -81,9 +81,7 @@ export async function lookupLocal(
       }
       if (!html) continue;
 
-      const template = document.createElement("template");
-      template.innerHTML = html;
-      const content = template.content;
+      const content = parseDictionaryHtml(html);
       const cssParts = await Promise.all(Array.from(content.querySelectorAll('link[rel="stylesheet"], style')).map(async (element) => {
         if (element.tagName === "STYLE") return element.textContent ?? "";
         try {
@@ -121,12 +119,12 @@ export async function lookupLocal(
         if (cached) return cached;
         const asset = relativeAsset(resource.replace(/^sound:\/\//i, "").replace(/^[/\\]+/, ""));
         if (!asset) return undefined;
-        const extension = /\.[^.\/]+$/.exec(asset)?.[0]?.toLowerCase() ?? "";
+        const extension = /\.[^./]+$/.exec(asset)?.[0]?.toLowerCase() ?? "";
         const mime = AUDIO_MIME[extension];
         if (!mime) return undefined;
         const loose = await access.readAsset(file, asset, 5_000_000);
         let data = loose ? encodeBase64(loose) : undefined;
-        let archiveError: unknown;
+        let archiveError: Error | undefined;
         if (!data) {
           const key = "\\" + asset.replace(/\//g, "\\");
           for (const companion of access.companions(file)) {
@@ -143,7 +141,7 @@ export async function lookupLocal(
                 archive.close();
               }
             } catch (error) {
-              archiveError ??= error;
+              archiveError ??= error instanceof Error ? error : new Error(String(error));
             }
           }
         }
@@ -153,7 +151,7 @@ export async function lookupLocal(
         if (audioCache.size < 8) audioCache.set(resource, url);
         return url;
       };
-      const formatted = template.innerHTML;
+      const formatted = content.innerHTML;
       content.querySelectorAll("br, p, div, li, tr, h1, h2, h3").forEach((el) => el.after("\n"));
       const text = (content.textContent ?? "").split(/\r?\n/)
         .map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");

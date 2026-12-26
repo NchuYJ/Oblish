@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { Notice, Setting } from "obsidian";
 import { attachmentPaths, ensureAttachmentFolder } from "./attachmentPaths";
 import { parseTags, readVocabulary, saveWord, updateVocabulary, vocabularyKey, wordKey } from "./vocabulary";
@@ -59,7 +60,7 @@ export function displayVocabularySettings(container: HTMLElement, plugin: Oblish
   languageFilter.addEventListener("change", () => render());
   tagFilter.addEventListener("change", () => render());
   button(toolbar, "Import", () => importFile.click());
-  importFile.addEventListener("change", async () => {
+  importFile.addEventListener("change", asyncUi(async () => {
     const file = importFile.files?.[0];
     if (!file) return;
     const revision = ++fileRevision;
@@ -73,7 +74,7 @@ export function displayVocabularySettings(container: HTMLElement, plugin: Oblish
     } finally {
       importFile.value = "";
     }
-  });
+  }));
 
   function renderImportPreview(): void {
     preview.empty();
@@ -109,7 +110,7 @@ export function displayVocabularySettings(container: HTMLElement, plugin: Oblish
         }
       }
       const confirm = actions.createEl("button", { text: "Confirm import" });
-      confirm.addEventListener("click", async () => {
+      confirm.addEventListener("click", asyncUi(async () => {
         if (pending !== file) return;
         if (JSON.stringify(plugin.settings.vocabularyImport) !== reviewedProfile) {
           renderImportPreview();
@@ -129,7 +130,7 @@ export function displayVocabularySettings(container: HTMLElement, plugin: Oblish
           confirm.disabled = false;
           new Notice(message(error));
         }
-      });
+      }));
     } catch (error) {
       raw.open = true;
       preview.createEl("p", { text: `${message(error)} Adjust the import settings, then refresh the preview.` });

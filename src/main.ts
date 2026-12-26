@@ -78,12 +78,6 @@ export default class OblishPlugin extends Plugin {
       id: "lookup-selection",
       name: "Look up selection",
       icon: "search",
-      hotkeys: [
-        {
-          modifiers: ["Mod", "Shift"],
-          key: "K",
-        },
-      ],
       callback: () => this.lookupSelection(),
     });
     this.addCommand({
@@ -123,7 +117,7 @@ export default class OblishPlugin extends Plugin {
       if (!clipboard) throw new Error("Clipboard unavailable");
       text = await clipboard.readText();
     } catch {
-      new Notice("Clipboard access is unavailable. Paste the text into the Oblish search box.");
+      new Notice("Clipboard access is unavailable. Paste the text into the vocablab search box.");
       const view = await this.getLookupView();
       view?.focusQuery();
       return;
@@ -205,7 +199,7 @@ export default class OblishPlugin extends Plugin {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         void reconcileEntryReferences(this.app, cache, () => !stopped && revision === current)
-          .catch((error: unknown) => console.error("Could not reconcile Oblish dictionary references", error));
+          .catch((error: unknown) => console.error("Could not reconcile vocablab dictionary references", error));
       }, 1200);
     };
     const { vault, workspace } = this.app;
@@ -254,7 +248,7 @@ export default class OblishPlugin extends Plugin {
 
   async changeAttachmentsFolder(value: string): Promise<void> {
     const destination = parseAttachmentsFolder(value);
-    if (!destination) throw new Error("Enter a folder path inside this vault, such as Storage/Oblish.");
+    if (!destination) throw new Error("Enter a folder path inside this vault, such as Storage/vocablab.");
     const { vault } = this.app;
     await withReferenceMutation(vault, () => moveAttachments(vault, destination, () => {
       const saving = this.pendingSave.then(async () => {
@@ -287,8 +281,8 @@ export default class OblishPlugin extends Plugin {
     this.pendingSave = this.pendingSave
       .then(() => this.saveData({ ...settings, attachmentsFolder: this.settings.attachmentsFolder }))
       .catch((error: unknown) => {
-        console.error("Could not save Oblish settings", error);
-        new Notice("无法保存 Oblish 设置。");
+        console.error("Could not save vocablab settings", error);
+        new Notice("无法保存 vocablab 设置。");
       });
     return this.pendingSave;
   }

@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { MarkdownRenderChild, MarkdownView, Modal, Platform } from "obsidian";
 import type { Editor } from "obsidian";
 import type OblishPlugin from "./main";
@@ -99,7 +100,7 @@ function answerLine(editor: Editor, id: string): number | undefined {
   for (let line = 0; line + 4 < editor.lineCount(); line++) {
     if (editor.getLine(line).trim() !== `\`\`\`${DICTATION_BLOCK}`) continue;
     const exercise = parseExercise(editor.getLine(line + 1));
-    if (exercise?.id === id && editor.getLine(line + 2).trim() === "\`\`\`"
+    if (exercise?.id === id && editor.getLine(line + 2).trim() === "```"
       && !editor.getLine(line + 3).trim() && /^Answer:/.test(editor.getLine(line + 4))) return line + 4;
   }
   return undefined;
@@ -159,7 +160,7 @@ export function renderDictationBlock(
     });
     return material;
   };
-  play.addEventListener("click", async () => {
+  play.addEventListener("click", asyncUi(async () => {
     play.disabled = true;
     try {
       const { url } = await question();
@@ -178,8 +179,8 @@ export function renderDictationBlock(
     } finally {
       play.disabled = false;
     }
-  });
-  check.addEventListener("click", async () => {
+  }));
+  check.addEventListener("click", asyncUi(async () => {
     check.disabled = true;
     try {
       const editor = getEditor();
@@ -197,7 +198,7 @@ export function renderDictationBlock(
     } finally {
       check.disabled = false;
     }
-  });
+  }));
   if (rounds.has(exercise.id)) {
     const next = controls.createEl("button", { text: "Next", attr: { type: "button" } });
     next.addEventListener("click", () => {
@@ -231,11 +232,11 @@ async function loadQuestion(plugin: OblishPlugin, exercise: Exercise): Promise<{
     plugin.settings.dictionaries, plugin.deviceProfile);
   const tracks = entry.pronunciations ?? [];
   const preferred = tracks.find(({ resource }) => resource === exercise.pronunciation);
-  let audioError: unknown;
+  let audioError: Error | undefined;
   const loadAudio = async (resource: string) => {
     try { return await entry.loadAudio(resource); }
     catch (error) {
-      audioError ??= error;
+      audioError ??= error instanceof Error ? error : new Error(String(error));
       return undefined;
     }
   };

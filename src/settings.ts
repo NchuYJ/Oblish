@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { App, PluginSettingTab, Setting } from "obsidian";
 import { ATTACHMENTS_FOLDER, ATTACHMENT_FILES, attachmentPaths, parseAttachmentsFolder } from "./attachmentPaths";
 import type OblishPlugin from "./main";
@@ -118,10 +119,11 @@ export class OblishSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("youglish-settings");
-    const navigation = containerEl.createEl("nav", { cls: "oblish-settings-nav", attr: { "aria-label": "Oblish settings" } });
+    const navigation = containerEl.createEl("nav", { cls: "oblish-settings-nav", attr: { "aria-label": "vocablab settings" } });
     const section = (name: string) => {
       const group = containerEl.createEl("section", { cls: "oblish-settings-section", attr: { "aria-label": name } });
-      const heading = group.createEl("h2", { text: name, attr: { tabindex: "-1" } });
+      const heading = new Setting(group).setName(name).setHeading().settingEl;
+      heading.tabIndex = -1;
       const link = navigation.createEl("button", { text: name, type: "button" });
       link.addEventListener("click", () => {
         heading.focus({ preventScroll: true });
@@ -142,7 +144,7 @@ export class OblishSettingTab extends PluginSettingTab {
         }));
 
     new Setting(lookup)
-      .setName("YouGlish player height")
+      .setName("YouGlish and web dictionary height")
       .setDesc("Percentage of the Obsidian window height.")
       .addSlider((slider) => slider
         .setLimits(30, 95, 1)
@@ -190,7 +192,7 @@ export class OblishSettingTab extends PluginSettingTab {
       attr: { "aria-label": "Attachments folder", placeholder: ATTACHMENTS_FOLDER },
     });
     const saveFolder = folder.controlEl.createEl("button", { text: "Save folder", type: "button", cls: "mod-cta" });
-    folder.setDesc(`The default is ${ATTACHMENTS_FOLDER}/ at the vault root. Saving moves Oblish data and exports into the selected folder.`);
+    folder.setDesc(`The default is ${ATTACHMENTS_FOLDER}/ at the vault root. Saving moves vocablab data and exports into the selected folder.`);
     const status = attachments.createEl("p", { attr: { role: "status" } });
     const showFolder = () => {
       status.empty();
@@ -198,7 +200,7 @@ export class OblishSettingTab extends PluginSettingTab {
       status.createEl("code", { text: `${this.plugin.settings.attachmentsFolder}/` });
     };
     showFolder();
-    saveFolder.addEventListener("click", async () => {
+    saveFolder.addEventListener("click", asyncUi(async () => {
       saveFolder.disabled = pathInput.disabled = true;
       try {
         await this.plugin.changeAttachmentsFolder(pathInput.value);
@@ -210,7 +212,7 @@ export class OblishSettingTab extends PluginSettingTab {
       } finally {
         saveFolder.disabled = pathInput.disabled = false;
       }
-    });
+    }));
     pathInput.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();

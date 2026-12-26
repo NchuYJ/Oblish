@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { ItemView, Platform, WorkspaceLeaf } from "obsidian";
 import { LANGUAGES, MAX_HISTORY } from "./settings";
 import type { YouGlishLanguage, OblishSettings } from "./settings";
@@ -55,7 +56,7 @@ export class OblishView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Oblish";
+    return "vocablab";
   }
 
   focusQuery(): void {
@@ -80,14 +81,14 @@ export class OblishView extends ItemView {
     const toolbar = header.createDiv({ cls: "oblish-lookup-tools" });
     const sources = toolbar.createDiv({ cls: "oblish-lookup-buttons" });
     const paste = sources.createEl("button", { text: "Look up clipboard", type: "button" });
-    paste.addEventListener("click", async () => {
+    paste.addEventListener("click", asyncUi(async () => {
       paste.disabled = true;
       try {
         await this.lookupClipboard(this.contentEl.ownerDocument.defaultView?.navigator.clipboard);
       } finally {
         paste.disabled = false;
       }
-    });
+    }));
     const lookup = sources.createEl("button", { text: "Look up selection", type: "button" });
     lookup.addEventListener("mousedown", (event) => event.preventDefault());
     lookup.addEventListener("click", () => { void this.lookupSelection(); });
@@ -221,7 +222,7 @@ export class OblishView extends ItemView {
       return;
     }
 
-    const frame = this.contentEl.ownerDocument.createElement("iframe");
+    const frame = createEl("iframe");
     if (!("credentialless" in frame)) {
       result.createEl("p", {
         text: "Cookie isolation is unavailable here. Open the link above to play videos.",
@@ -237,7 +238,7 @@ export class OblishView extends ItemView {
     frame.allowFullscreen = true;
 
     const player = result.createDiv();
-    player.setText("loading YouGlish…");
+    player.setText("Loading YouGlish…");
     try {
       const origin = await (this.playerServer ??= startPlayerServer()).origin;
       if (!this.contentEl.contains(player)) return;
@@ -248,7 +249,7 @@ export class OblishView extends ItemView {
       frame.src = url.href;
       player.appendChild(frame);
     } catch (error) {
-      player.setText("can not start YouGlish player. You can open the website through the link above.");
+      player.setText("Could not start YouGlish player. You can open the website through the link above.");
       console.error("YouGlish player failed to start", error);
     }
   }

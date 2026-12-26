@@ -17,7 +17,7 @@
 		"@types/node": "^22.15.17",
 		"esbuild": "^0.25.12",
 		"eslint": "^9.39.4",
-		"eslint-plugin-obsidianmd": "^0.0.2",
+		"eslint-plugin-obsidianmd": "0.6.0",
 		"globals": "^17.6.0",
 		"jiti": "^2.6.1",
 		"obsidian": "latest",
@@ -29,7 +29,7 @@
 	},
 	"dependencies": {
 		"buffer": "6.0.3",
-		"fflate": "0.8.2",
+		"fflate": "0.8.4",
 		"js-mdict": "6.0.8"
 	}
 }

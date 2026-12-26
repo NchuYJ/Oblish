@@ -26,8 +26,8 @@ export function rememberLookup(history: LookupRecord[], record: LookupRecord, li
 export function readLookupHistory(value: unknown, limit = MAX_HISTORY): LookupRecord[] {
   if (!Array.isArray(value)) return [];
   const records = new Map<string, LookupRecord>();
-  for (const item of value) {
-    if (!item || typeof item.query !== "string" || !isYouGlishLanguage(item.language)) continue;
+  for (const item of value as unknown[]) {
+    if (!isRecord(item) || typeof item.query !== "string" || !isYouGlishLanguage(item.language)) continue;
     const query = normalizeQuery(item.query);
     if (!query || query.length > MAX_QUERY_LENGTH) continue;
     const record = { query, language: item.language, reverse: item.reverse === true };
@@ -73,3 +73,4 @@ export async function saveLookupWords(
     return { total: words.length, unlinked };
   });
 }
+import { isRecord } from "./jsonValues";

@@ -1,3 +1,4 @@
+import { asyncUi } from "./asyncUi";
 import { App, Modal, Platform, Setting } from "obsidian";
 import type OblishPlugin from "./main";
 
@@ -36,8 +37,8 @@ export function sourceMatches(source: DictionarySource, language: string, profil
 
 export function readSources(value: unknown): DictionarySource[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((source): source is DictionarySource & { favorite?: boolean } =>
-    source && ["id", "name", "location", "language", "device"].every((key) =>
+  return (value as unknown[]).filter((source): source is DictionarySource & { favorite?: boolean } =>
+    isRecord(source) && ["id", "name", "location", "language", "device"].every((key) =>
       typeof source[key] === "string")
     && ((source.kind === "local" && source.format === "mdx")
       || (source.kind === "web" && source.format === "iframe"))
@@ -225,17 +226,17 @@ function renderSource(
     language.createEl("option", { value, text });
   }
   language.value = source.language;
-  language.addEventListener("change", async () => {
+  language.addEventListener("change", asyncUi(async () => {
     await update({ language: language.value });
     refresh();
-  });
+  }));
   textInput("Device group", source.device, "All devices", (device) => update({ device: device.trim() }));
   const inUse = row.createEl("td").createEl("input", { attr: { type: "checkbox", "aria-label": "In use" } });
   inUse.checked = source.inUse;
-  inUse.addEventListener("change", async () => {
+  inUse.addEventListener("change", asyncUi(async () => {
     await update({ inUse: inUse.checked });
     refresh();
-  });
+  }));
   const expansion = addExpansionSelect(row, source.name || "dictionary", source.resultExpansion ?? "auto",
     (resultExpansion) => update({ resultExpansion }));
   expansion.disabled = Platform.isDesktopApp && source.kind === "web" && source.openMode === "webviewer";
@@ -270,14 +271,14 @@ function renderSource(
         refreshSettings();
       });
   }
-  actions.createEl("button", { text: "Remove", attr: { type: "button" } }).addEventListener("click", async () => {
+  actions.createEl("button", { text: "Remove", attr: { type: "button" } }).addEventListener("click", asyncUi(async () => {
     const order = dictionaryOrder(plugin.settings.dictionaries, plugin.settings.youGlishPosition)
       .filter((item) => item === "youglish" || item.id !== source.id);
     const dictionaries = order.filter((item) => item !== "youglish");
     const position = order.indexOf("youglish");
     await plugin.updateSettings({ dictionaries, youGlishPosition: position < dictionaries.length ? position : undefined });
     refresh();
-  });
+  }));
 }
 
 class DevicePathsModal extends Modal {
@@ -312,7 +313,7 @@ class DevicePathsModal extends Modal {
     actions.createEl("button", { text: "Add another device" }).addEventListener("click", () => addRow("", ""));
     const status = this.contentEl.createEl("p", { attr: { role: "status" } });
     const save = actions.createEl("button", { text: "Save device paths" });
-    save.addEventListener("click", async () => {
+    save.addEventListener("click", asyncUi(async () => {
       const entries = edits.map((row) => [row.device.value.trim(), row.path.value.trim()] as const)
         .filter(([device, path]) => device || path);
       if (entries.some(([device, path]) => !device || !path)) {
@@ -330,6 +331,7 @@ class DevicePathsModal extends Modal {
       } finally {
         save.disabled = false;
       }
-    });
+    }));
   }
 }
+import { isRecord } from "./jsonValues";
