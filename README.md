@@ -4,11 +4,15 @@ vocablab brings dictionary lookup, vocabulary, and dictation into Obsidian. YouG
 
 ## Install from GitHub
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [vocablab releases](https://github.com/NchuYJ/Oblish/releases).
-2. Copy the three files into `.obsidian/plugins/oblish/` inside the vault and reload Obsidian.
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [vocablab releases](https://github.com/NchuYJ/Vocablab/releases).
+2. Copy the three files into `.obsidian/plugins/vocablab/` inside the vault and reload Obsidian.
 3. Enable **vocablab** under **Settings → Community plugins**. The plugin requires Obsidian 1.8.7 or later.
 
-If you used the development installation, disable it before enabling this release. To keep your settings and dictionary source IDs, copy its `data.json` to the new `oblish` plugin folder before opening vocablab. Keep the vault's attachments folder in place.
+If you used the development installation, disable it before enabling this release. To keep your settings and dictionary source IDs, copy its `data.json` to the new `vocablab` plugin folder before opening vocablab. Keep the vault's attachments folder in place.
+
+## Install from obsidian
+
+The plugin now has been launched in obsidian plugins market. 
 
 ## Look up words
 
