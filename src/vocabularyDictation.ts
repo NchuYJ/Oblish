@@ -1,15 +1,12 @@
 import { asyncUi } from "./asyncUi";
-import { MarkdownRenderChild, MarkdownView, Modal, Platform } from "obsidian";
+import { MarkdownRenderChild, MarkdownView, Platform } from "obsidian";
 import type { Editor } from "obsidian";
 import type OblishPlugin from "./main";
-import { readVocabulary } from "./vocabulary";
-import type { VocabularyWord } from "./vocabulary";
-import { resolveVocabularyEntry, WEB_DICTIONARY } from "./noteDictionaryEntry";
+import { resolveVocabularyEntry } from "./noteDictionaryEntry";
 import { compareDictation } from "./dictationCheck";
-import { exampleTracks, shuffled } from "./dictationOrder";
+import { exampleTracks } from "./dictationOrder";
 
 export const DICTATION_BLOCK = "youglish-dictation";
-const ANSWER_PREFIX = "Answer: ";
 type Mode = "word" | "example";
 
 interface Exercise {
@@ -19,83 +16,7 @@ interface Exercise {
   pronunciation?: string;
 }
 
-interface Round {
-  words: VocabularyWord[];
-  nextIndex: number;
-}
-
-export type DictationRounds = Map<string, Round>;
-
-export class VocabularyDictation extends Modal {
-  private closed = false;
-
-  constructor(private plugin: OblishPlugin, private getEditor: () => Editor | undefined,
-    private rounds: DictationRounds) {
-    super(plugin.app);
-  }
-
-  onOpen(): void {
-    this.setTitle("Vocabulary dictation");
-    this.contentEl.setText("Loading vocabulary…");
-    void this.display().catch((error: unknown) => {
-      if (!this.closed) this.contentEl.setText(message(error));
-    });
-  }
-
-  onClose(): void {
-    this.closed = true;
-    this.contentEl.empty();
-  }
-
-  private async display(): Promise<void> {
-    const data = await readVocabulary(this.app.vault);
-    if (this.closed) return;
-    this.contentEl.empty();
-    const controls = this.contentEl.createDiv({ cls: "youglish-dictionary-actions" });
-    const mode = controls.createEl("select", { attr: { "aria-label": "Dictation mode" } });
-    mode.createEl("option", { value: "word", text: "Word dictation" });
-    mode.createEl("option", { value: "example", text: "Example sentence dictation" });
-    const language = controls.createEl("select", { attr: { "aria-label": "Dictation language" } });
-    language.createEl("option", { value: "", text: "All languages" });
-    for (const [value, text] of Object.entries(this.plugin.dictionaryLanguages)) {
-      language.createEl("option", { value, text });
-    }
-    const tag = controls.createEl("select", { attr: { "aria-label": "Dictation tag" } });
-    tag.createEl("option", { value: "", text: "All tags" });
-    for (const value of data.tags) tag.createEl("option", { value, text: `#${value}` });
-    const feedback = this.contentEl.createEl("p", { attr: { role: "status" } });
-    controls.createEl("button", { text: "Start in note" }).addEventListener("click", () => {
-      const editor = this.getEditor();
-      if (!editor) {
-        feedback.textContent = "The original editor is unavailable.";
-        return;
-      }
-      const words = shuffled(data.words.filter((word) => word.referenceId && word.referenceKind !== WEB_DICTIONARY
-        && (!language.value || word.language === language.value) && (!tag.value || word.tags.includes(tag.value))));
-      const first = words[0];
-      if (!first?.referenceId) {
-        feedback.textContent = "No linked local vocabulary matches these filters.";
-        return;
-      }
-      const exercise = newExercise(first, first.referenceId, mode.value === "example" ? "example" : "word");
-      this.rounds.set(exercise.id, { words, nextIndex: 1 });
-      this.close();
-      insertExercise(editor, editor.getCursor("to"), exercise);
-    });
-  }
-}
-
-function newExercise(word: VocabularyWord, reference: string, mode: Mode): Exercise {
-  return { id: crypto.randomUUID(), reference, mode, pronunciation: word.pronunciation };
-}
-
-function insertExercise(editor: Editor, at: { line: number; ch: number }, exercise: Exercise): void {
-  const block = `\n\n\`\`\`${DICTATION_BLOCK}\n${JSON.stringify(exercise)}\n\`\`\`\n\n${ANSWER_PREFIX}\n`;
-  editor.replaceRange(block, at);
-  editor.setCursor({ line: at.line + 6, ch: ANSWER_PREFIX.length });
-  editor.focus();
-}
-
+// Already embedded exercises still support playback and answer checking.
 function answerLine(editor: Editor, id: string): number | undefined {
   for (let line = 0; line + 4 < editor.lineCount(); line++) {
     if (editor.getLine(line).trim() !== `\`\`\`${DICTATION_BLOCK}`) continue;
@@ -122,7 +43,7 @@ function parseExercise(source: string): Exercise | undefined {
 }
 
 export function renderDictationBlock(
-  plugin: OblishPlugin, source: string, element: HTMLElement, path: string, rounds: DictationRounds,
+  plugin: OblishPlugin, source: string, element: HTMLElement, path: string,
   addChild: (child: MarkdownRenderChild) => void,
 ): void {
   const exercise = parseExercise(source);
@@ -199,37 +120,11 @@ export function renderDictationBlock(
       check.disabled = false;
     }
   }));
-  if (rounds.has(exercise.id)) {
-    const next = controls.createEl("button", { text: "Next", attr: { type: "button" } });
-    next.addEventListener("click", () => {
-      const round = rounds.get(exercise.id);
-      if (!round) return;
-      const word = round.words[round.nextIndex];
-      if (!word?.referenceId) {
-        feedback.setText("Round complete.");
-        rounds.delete(exercise.id);
-        next.disabled = true;
-        return;
-      }
-      const editor = getEditor();
-      const line = editor && answerLine(editor, exercise.id);
-      if (!editor || line === undefined) {
-        feedback.setText("The answer line is unavailable.");
-        return;
-      }
-      const following = newExercise(word, word.referenceId, exercise.mode);
-      rounds.delete(exercise.id);
-      rounds.set(following.id, { words: round.words, nextIndex: round.nextIndex + 1 });
-      audio.pause();
-      next.disabled = true;
-      insertExercise(editor, { line, ch: editor.getLine(line).length }, following);
-    });
-  }
 }
 
 async function loadQuestion(plugin: OblishPlugin, exercise: Exercise): Promise<{ answer: string; url: string }> {
   const entry = await resolveVocabularyEntry(plugin.app.vault, exercise.reference,
-    plugin.settings.dictionaries, plugin.deviceProfile);
+    plugin.settings.dictionaries, plugin.dictionaryDevice);
   const tracks = entry.pronunciations ?? [];
   const preferred = tracks.find(({ resource }) => resource === exercise.pronunciation);
   let audioError: Error | undefined;
@@ -270,7 +165,7 @@ function showComparison(element: HTMLElement, attempt: string, answer: string): 
     diff.createSpan({ cls: `youglish-letter-${kind}`, text: actual ?? expected,
       attr: { title: expected === undefined ? label : `${label} · expected ${expected}` } });
   }
-  element.createEl("div", { cls: "youglish-dictation-answer", text: `Correct text: ${answer}` });
+  element.createDiv({ cls: "youglish-dictation-answer", text: `Correct text: ${answer}` });
 }
 
 function message(error: unknown): string {

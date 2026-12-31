@@ -1,13 +1,14 @@
+import type { DictionaryDevice } from "./dictionaryPaths";
 import { asyncUi } from "./asyncUi";
 import { App, TFile, Vault } from "obsidian";
 import { renderDictionaryEntry } from "./dictionaryEntryView";
 import { lookupLocal } from "./localDictionary";
 import type { LocalEntry } from "./localDictionary";
-import { sourceLocation, sourceMatches } from "./dictionarySettings";
+import { sourceLocation } from "./dictionarySettings";
 import type { DictionarySource } from "./dictionarySettings";
 import { collectReferenceCounts, withReferenceMutation } from "./noteReferenceBlocks";
 import type { ReferenceScanCache } from "./noteReferenceBlocks";
-import { readVocabulary } from "./vocabulary";
+import { legacyReferenceIds } from "./vocabulary";
 import { attachmentFile, attachmentPaths, ensureAttachmentFolder } from "./attachmentPaths";
 
 export const ENTRY_BLOCK = "youglish-entry";
@@ -28,22 +29,6 @@ export function localEntryReference(
     dictionary: /\.mdx$/i.test(location) ? SINGLE_DICTIONARY : entry.dictionary,
     word: entry.headword ?? query,
   };
-}
-
-export async function findLocalEntryReference(
-  vault: Vault, sources: DictionarySource[], profile: string, language: string, query: string,
-): Promise<EntryReference | undefined> {
-  for (const source of sources) {
-    if (source.kind !== "local" || !sourceMatches(source, language, profile)) continue;
-    const location = sourceLocation(source, profile);
-    try {
-      const entry = (await lookupLocal(vault, location, query)).entries[0];
-      if (entry) return localEntryReference(source.id, location, entry, query);
-    } catch {
-      // A configured dictionary can be unavailable on this device.
-    }
-  }
-  return undefined;
 }
 
 interface IndexedReference extends EntryReference { id: string; referenceCount?: number }
@@ -94,7 +79,7 @@ async function preserveReferences(vault: Vault, retiring: IndexedReference[]): P
   });
 }
 
-export async function saveEntryReference(vault: Vault, reference: EntryReference): Promise<{ id: string; source: string; markdown: string }> {
+export async function saveEntryReference(vault: Vault, reference: EntryReference): Promise<{ source: string; markdown: string }> {
   const paths = attachmentPaths(vault);
   const file = await ensureIndex(vault, paths.dictionaryIndex);
   const archived = await readReferences(vault, paths.recovery);
@@ -114,20 +99,7 @@ export async function saveEntryReference(vault: Vault, reference: EntryReference
     return JSON.stringify(index, null, 2) + "\n";
   });
   const source = `ref:${id}`;
-  return { id, source, markdown: `\`\`\`${ENTRY_BLOCK}\n${source}\n\`\`\`\n` };
-}
-
-export async function updateEntryReferenceCount(vault: Vault, source: string, count: number): Promise<void> {
-  const id = /^ref:([\da-f-]{36})$/i.exec(source)?.[1];
-  const file = vault.getAbstractFileByPath(attachmentPaths(vault).dictionaryIndex);
-  if (!id || !(file instanceof TFile)) return;
-  await vault.process(file, (current) => {
-    const index = readIndex(current);
-    const entry = index.find((candidate) => candidate.id === id);
-    if (!entry || entry.referenceCount === count) return current;
-    entry.referenceCount = count;
-    return JSON.stringify(index, null, 2) + "\n";
-  });
+  return { source, markdown: `\`\`\`${ENTRY_BLOCK}\n${source}\n\`\`\`\n` };
 }
 
 export async function reconcileEntryReferences(
@@ -143,9 +115,8 @@ export async function reconcileEntryReferences(
     const recovery = await readReferences(vault, paths.recovery);
     if (!active.length && !recovery.length) return;
     const counts = await collectReferenceCounts(app, cache);
-    for (const word of (await readVocabulary(vault)).words) {
-      if (!word.referenceId) continue;
-      const source = `ref:${word.referenceId}`;
+    for (const id of await legacyReferenceIds(vault)) {
+      const source = `ref:${id}`;
       counts.set(source, (counts.get(source) ?? 0) + 1);
     }
     if (!isCurrent()) return;
@@ -173,7 +144,7 @@ async function findReference(vault: Vault, id: string): Promise<IndexedReference
     ?? (await readReferences(vault, attachmentPaths(vault).recovery)).find((item) => item.id === id);
 }
 
-async function resolveReference(vault: Vault, reference: IndexedReference, dictionaries: DictionarySource[], profile: string) {
+async function resolveReference(vault: Vault, reference: IndexedReference, dictionaries: DictionarySource[], profile: DictionaryDevice) {
   if (reference.dictionary === WEB_DICTIONARY) throw new Error("This word was saved from a web dictionary.");
   const dictionary = dictionaries.find((item) => item.id === reference.sourceId && item.kind === "local");
   const location = dictionary && sourceLocation(dictionary, profile);
@@ -185,7 +156,7 @@ async function resolveReference(vault: Vault, reference: IndexedReference, dicti
   return entry;
 }
 
-export async function resolveVocabularyEntry(vault: Vault, id: string, dictionaries: DictionarySource[], profile: string) {
+export async function resolveVocabularyEntry(vault: Vault, id: string, dictionaries: DictionarySource[], profile: DictionaryDevice) {
   const reference = await findReference(vault, id);
   if (!reference) throw new Error("This dictionary reference was not found.");
   return resolveReference(vault, reference, dictionaries, profile);
@@ -193,7 +164,7 @@ export async function resolveVocabularyEntry(vault: Vault, id: string, dictionar
 
 export async function renderNoteEntry(
   vault: Vault, source: string, container: HTMLElement,
-  dictionaries: DictionarySource[], profile: string,
+  dictionaries: DictionarySource[], profile: DictionaryDevice,
 ): Promise<void> {
   const path = source.trim();
   const card = container.createEl("details", { cls: "youglish-note-entry youglish-dictionary-result" });

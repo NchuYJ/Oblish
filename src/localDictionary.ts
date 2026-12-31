@@ -1,6 +1,6 @@
 import type { Vault } from "obsidian";
 import type { MDX } from "js-mdict";
-import { dictionaryFiles, fileName } from "./localDictionaryFiles";
+import { dictionaryFiles, fileName, isCompanion } from "./localDictionaryFiles";
 import { describeAudio } from "./dictionaryAudio";
 import type { DictionaryAudio } from "./dictionaryAudio";
 import { parseDictionaryHtml } from "./dictionaryHtml";
@@ -19,7 +19,7 @@ export async function reverseLookupLocal(
   vault: Vault, location: string, query: string, signal: AbortSignal, limit: number,
   addMatch: (word: string) => void,
 ): Promise<void> {
-  const access = dictionaryFiles(vault, location);
+  const access = await dictionaryFiles(vault, location);
   const needle = query.normalize("NFKC").toLowerCase();
   const matched = new Set<string>();
   for (const file of access.files) {
@@ -55,7 +55,7 @@ export async function reverseLookupLocal(
 export async function lookupLocal(
   vault: Vault, location: string, word: string, dictionaryName?: string,
 ): Promise<{ entries: LocalEntry[]; errors: string[] }> {
-  const access = dictionaryFiles(vault, location);
+  const access = await dictionaryFiles(vault, location);
   const files = access.files;
   const paths = dictionaryName && !/\.mdx$/i.test(location)
     ? files.filter((file) => fileName(file).normalize("NFC").toLowerCase() === dictionaryName.normalize("NFC").toLowerCase())
@@ -97,7 +97,6 @@ export async function lookupLocal(
       content.querySelectorAll(
         "script, style, link, meta, base, iframe, frame, object, embed, template, svg, form, input, button",
       ).forEach((el) => el.remove());
-      const base = name.replace(/\.mdx$/i, "").toLowerCase();
       const pronunciations = new Map<string, DictionaryAudio>();
       for (const element of Array.from(content.querySelectorAll("*"))) {
         const resource = element.getAttribute("href") ?? element.getAttribute("src") ?? "";
@@ -127,11 +126,8 @@ export async function lookupLocal(
         let archiveError: Error | undefined;
         if (!data) {
           const key = "\\" + asset.replace(/\//g, "\\");
-          for (const companion of access.companions(file)) {
-            const name = fileName(companion).toLowerCase();
-            const stem = name.replace(/\.mdd$/, "");
-            const splitArchive = stem.startsWith(base + ".") && /^\d+$/.test(stem.slice(base.length + 1));
-            if (!name.endsWith(".mdd") || (stem !== base && !splitArchive)) continue;
+          for (const companion of await access.companions(file)) {
+            if (!isCompanion(file, companion)) continue;
             try {
               const archive = await access.openMdd(companion);
               try {

@@ -1,16 +1,6 @@
 import { TFile, Vault } from "obsidian";
-import { attachmentFile, attachmentPaths, ensureAttachmentFolder } from "./attachmentPaths";
-
-export interface VocabularyWord {
-  word: string;
-  tags: string[];
-  language?: string;
-  referenceId?: string;
-  pronunciation?: string;
-  referenceKind?: "@web" | "local";
-}
-type VocabularyMetadata = Omit<VocabularyWord, "word" | "tags">;
-export interface Vocabulary { tags: string[]; words: VocabularyWord[] }
+import { attachmentFile, attachmentPaths } from "./attachmentPaths";
+import { isRecord, isStringArray } from "./jsonValues";
 
 export function wordKey(word: string): string {
   return word.trim().normalize("NFKC").toLowerCase();
@@ -24,73 +14,36 @@ export function parseTags(value: string): string[] {
   return [...new Set(tags)];
 }
 
-export function parseVocabulary(text: string): Vocabulary {
-  if (!text.trim()) return { tags: [], words: [] };
-  const data: unknown = JSON.parse(text);
-  if (!isRecord(data) || !isStringArray(data.tags) || !Array.isArray(data.words)) {
-    throw new Error("Invalid vocabulary JSON. Expected tags and words.");
-  }
-  const vocabulary: Vocabulary = { tags: parseTags(data.tags.join(" ")), words: [] };
-  for (const entry of data.words as unknown[]) {
-    if (!isRecord(entry) || typeof entry.word !== "string" || !entry.word.trim() || !isStringArray(entry.tags)) {
-      throw new Error("Invalid vocabulary word.");
-    }
-    saveWord(vocabulary, entry.word, parseTags(entry.tags.join(" ")), {
-      language: typeof entry.language === "string" && entry.language ? entry.language : undefined,
-      referenceId: typeof entry.referenceId === "string" && /^[\da-f-]{36}$/i.test(entry.referenceId) ? entry.referenceId : undefined,
-      pronunciation: typeof entry.pronunciation === "string" && entry.pronunciation ? entry.pronunciation : undefined,
-      referenceKind: entry.referenceKind === "@web" || entry.referenceKind === "local" ? entry.referenceKind : undefined,
-    });
-  }
-  return vocabulary;
-}
-
 export function vocabularyKey(word: string, language?: string): string {
   return `${language ?? ""}:\0${wordKey(word)}`;
 }
 
-export function saveWord(vocabulary: Vocabulary, word: string, tags: string[], metadata: VocabularyMetadata = {}): void {
-  const key = vocabularyKey(word, metadata.language);
-  const existing = vocabulary.words.find((entry) => vocabularyKey(entry.word, entry.language) === key);
-  if (existing) {
-    existing.tags = [...new Set([...existing.tags, ...tags])];
-    if (metadata.referenceId) {
-      if (existing.referenceId !== metadata.referenceId) existing.pronunciation = undefined;
-      existing.referenceId = metadata.referenceId;
-      if (metadata.referenceKind) existing.referenceKind = metadata.referenceKind;
+// Legacy JSON is read only to keep dictionary references in use. As in earlier
+// versions, the last valid reference wins for each normalized word and language.
+export function parseLegacyReferenceIds(text: string): string[] {
+  if (!text.trim()) return [];
+  const data: unknown = JSON.parse(text);
+  if (!isRecord(data) || !isStringArray(data.tags) || !Array.isArray(data.words)) {
+    throw new Error("Invalid vocabulary JSON. Expected tags and words.");
+  }
+  parseTags(data.tags.join(" "));
+  const ids = new Map<string, string>();
+  for (const entry of data.words as unknown[]) {
+    if (!isRecord(entry) || typeof entry.word !== "string" || !entry.word.trim() || !isStringArray(entry.tags)) {
+      throw new Error("Invalid vocabulary word.");
     }
-    if (metadata.pronunciation !== undefined) existing.pronunciation = metadata.pronunciation || undefined;
-  } else vocabulary.words.push({ ...metadata, word: word.trim(), tags });
-  vocabulary.tags = [...new Set([...vocabulary.tags, ...tags])];
-}
-
-export async function readVocabulary(vault: Vault): Promise<Vocabulary> {
-  const file = attachmentFile(vault, attachmentPaths(vault).vocabulary);
-  if (!file) return { tags: [], words: [] };
-  if (!(file instanceof TFile)) throw new Error("Vocabulary path is not a file.");
-  return parseVocabulary(await vault.read(file));
-}
-
-export async function updateVocabulary(vault: Vault, update: (data: Vocabulary) => void): Promise<void> {
-  const { folder, vocabulary } = attachmentPaths(vault);
-  await ensureAttachmentFolder(vault, folder);
-  let file = vault.getAbstractFileByPath(vocabulary);
-  if (!file) {
-    try { file = await vault.create(vocabulary, serializeVocabulary({ tags: [], words: [] })); }
-    catch (error) {
-      file = vault.getAbstractFileByPath(vocabulary);
-      if (!file) throw error;
+    parseTags(entry.tags.join(" "));
+    if (typeof entry.referenceId === "string" && /^[\da-f-]{36}$/i.test(entry.referenceId)) {
+      const language = typeof entry.language === "string" ? entry.language : undefined;
+      ids.set(vocabularyKey(entry.word, language), entry.referenceId);
     }
   }
-  if (!(file instanceof TFile)) throw new Error("Vocabulary path is not a file.");
-  await vault.process(file, (current) => {
-    const data = parseVocabulary(current);
-    update(data);
-    return serializeVocabulary(data);
-  });
+  return [...ids.values()];
 }
 
-export function serializeVocabulary(data: Vocabulary): string {
-  return JSON.stringify(data, null, 2) + "\n";
+export async function legacyReferenceIds(vault: Vault): Promise<string[]> {
+  const file = attachmentFile(vault, attachmentPaths(vault).vocabulary);
+  if (!file) return [];
+  if (!(file instanceof TFile)) throw new Error("Vocabulary path is not a file.");
+  return parseLegacyReferenceIds(await vault.read(file));
 }
-import { isRecord, isStringArray } from "./jsonValues";

@@ -1,27 +1,31 @@
-import { FileSystemAdapter, normalizePath, Platform, TFile, TFolder } from "obsidian";
+import { FileSystemAdapter, normalizePath, Platform, TFile } from "obsidian";
 import type { Vault } from "obsidian";
 import type { MDX, MDD } from "js-mdict";
+import { relativePath } from "./dictionaryPaths";
 import { withMdictInput } from "./mobileMdictScanner";
 
 export interface DictionaryFiles {
   files: string[];
   openMdx: (file: string) => Promise<MDX>;
   openMdd: (file: string) => Promise<MDD>;
-  companions: (file: string) => string[];
+  companions: (file: string) => Promise<string[]>;
+  size: (file: string) => Promise<number>;
   readAsset: (file: string, asset: string, maxSize: number) => Promise<Uint8Array | undefined>;
 }
 
 export const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? "";
 const parentPath = (path: string): string => path.slice(0, path.length - fileName(path).length).replace(/\/$/, "");
-const MOBILE_FILE_LIMIT = 128 * 1024 * 1024;
+export const MOBILE_FILE_LIMIT = 128 * 1024 * 1024;
 const MOBILE_CACHE_LIMIT = 48 * 1024 * 1024;
-const mobileCache = new WeakMap<Vault, { file: TFile; size: number; mtime: number; bytes: ArrayBuffer }>();
-const pendingReads = new WeakMap<TFile, { size: number; mtime: number; bytes: Promise<ArrayBuffer> }>();
+type CachedRead<T> = { path: string; size: number; mtime: number; bytes: T };
+const mobileCache = new WeakMap<Vault, CachedRead<ArrayBuffer>>();
+const pendingReads = new WeakMap<Vault, Map<string, CachedRead<Promise<ArrayBuffer>>>>();
 
-export function dictionaryFiles(vault: Vault, location: string): DictionaryFiles {
+export async function dictionaryFiles(vault: Vault, location: string): Promise<DictionaryFiles> {
+  if (!location.trim()) throw new Error("Choose a dictionary location.");
   const files = Platform.isDesktopApp && vault.adapter instanceof FileSystemAdapter
     ? desktopFiles(vault.adapter.getBasePath(), location)
-    : mobileFiles(vault, location);
+    : await mobileFiles(vault, location);
   if (!files.files.length || files.files.some((file) => !/\.mdx$/i.test(file))) {
     throw new Error("Choose an MDX file or a folder containing MDX files.");
   }
@@ -49,7 +53,8 @@ function desktopFiles(base: string, location: string): DictionaryFiles {
     files,
     openMdx: async (file) => new MDX(file),
     openMdd: async (file) => new MDD(file),
-    companions: (file) => children(fs.realpathSync(path.dirname(file))),
+    size: async (file) => fs.statSync(file).size,
+    companions: async (file) => children(fs.realpathSync(path.dirname(file))),
     readAsset: async (file, asset, maxSize) => {
       const directory = fs.realpathSync(path.dirname(file));
       const candidate = path.resolve(directory, asset);
@@ -63,41 +68,51 @@ function desktopFiles(base: string, location: string): DictionaryFiles {
   };
 }
 
-function mobileFiles(vault: Vault, location: string): DictionaryFiles {
-  const input = location.replace(/\\/g, "/");
-  if (!input || input.startsWith("/") || /^[a-z]:/i.test(input) || input.split("/").includes("..")) {
-    throw new Error("On mobile, use a dictionary file or folder path relative to the vault.");
+async function mobileFiles(vault: Vault, location: string): Promise<DictionaryFiles> {
+  const input = relativePath(location);
+  if (!input) throw new Error("On mobile, choose a file or folder inside this vault.");
+  const path = input === "." ? "/" : normalizePath(input);
+  const target = path === "/" ? vault.getRoot() : vault.getAbstractFileByPath(path);
+  const type = target ? (target instanceof TFile ? "file" : "folder") : (await vault.adapter.stat(path))?.type;
+  if (!type) throw new Error(`Not found in this vault: ${path}. Check the folder and download a local copy.`);
+  // Include MDX and MDD files even when the vault index omits their extensions.
+  const children = async (folder: string) => (await vault.adapter.list(folder || "/")).files.sort();
+  const files = type === "folder" ? (await children(path)).filter(file => /\.mdx$/i.test(file)) : [path];
+
+  async function info(path: string) {
+    const file = vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) return { ...file.stat, read: () => vault.readBinary(file) };
+    const stat = await vault.adapter.stat(path);
+    if (stat?.type === "file") return { ...stat, read: () => vault.adapter.readBinary(path) };
+    return undefined;
   }
-  const path = normalizePath(input);
-  const target = vault.getAbstractFileByPath(path);
-  if (!target) throw new Error(`Dictionary path was not found in this vault: ${path}`);
-  const files = target instanceof TFolder
-    ? target.children.filter((entry) => entry instanceof TFile && /\.mdx$/i.test(entry.name)).map((entry) => entry.path).sort()
-    : [target.path];
 
   async function open<K extends "MDX" | "MDD">(path: string, mode: K): Promise<InstanceType<(typeof import("js-mdict"))[K]>> {
-    const file = vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) throw new Error(`Dictionary file is missing: ${path}`);
-    const { size, mtime } = file.stat;
-    if (size > MOBILE_FILE_LIMIT) throw new Error(`${file.name} exceeds the mobile dictionary limit (128 MiB).`);
+    const file = await info(path);
+    if (!file) throw new Error(`Dictionary file is missing: ${path}`);
+    const { size, mtime } = file;
+    const tooLarge = `${fileName(path)} exceeds the mobile dictionary limit (128 MiB).`;
+    if (size > MOBILE_FILE_LIMIT) throw new Error(tooLarge);
     const cached = mobileCache.get(vault);
     let bytes: ArrayBuffer;
-    if (cached?.file === file && cached.size === size && cached.mtime === mtime) {
+    if (cached?.path === path && cached.size === size && cached.mtime === mtime) {
       bytes = cached.bytes;
     } else {
       if (size > MOBILE_CACHE_LIMIT) mobileCache.delete(vault);
-      let pending = pendingReads.get(file);
+      const reads = pendingReads.get(vault) ?? new Map<string, CachedRead<Promise<ArrayBuffer>>>();
+      pendingReads.set(vault, reads);
+      let pending = reads.get(path);
       if (!pending || pending.size !== size || pending.mtime !== mtime) {
-        const bytes = vault.readBinary(file).finally(() => {
-          if (pendingReads.get(file)?.bytes === bytes) pendingReads.delete(file);
+        const bytes = file.read().finally(() => {
+          if (reads.get(path)?.bytes === bytes) reads.delete(path);
         });
-        pending = { size, mtime, bytes };
-        pendingReads.set(file, pending);
+        pending = { path, size, mtime, bytes };
+        reads.set(path, pending);
       }
       bytes = await pending.bytes;
     }
-    if (bytes.byteLength > MOBILE_FILE_LIMIT) throw new Error(`${file.name} exceeds the mobile dictionary limit (128 MiB).`);
-    if (bytes.byteLength <= MOBILE_CACHE_LIMIT) mobileCache.set(vault, { file, size, mtime, bytes });
+    if (bytes.byteLength > MOBILE_FILE_LIMIT) throw new Error(tooLarge);
+    if (bytes.byteLength <= MOBILE_CACHE_LIMIT) mobileCache.set(vault, { path, size, mtime, bytes });
     const parser = await import("js-mdict");
     const Dictionary = parser[mode];
     return withMdictInput(path, bytes, () => new Dictionary(path)) as InstanceType<(typeof parser)[K]>;
@@ -107,19 +122,27 @@ function mobileFiles(vault: Vault, location: string): DictionaryFiles {
     files,
     openMdx: (file) => open(file, "MDX"),
     openMdd: (file) => open(file, "MDD"),
-    companions: (file) => {
-      const parent = parentPath(file);
-      const folder = parent ? vault.getAbstractFileByPath(parent) : vault.getRoot();
-      return folder instanceof TFolder
-        ? folder.children.filter((entry) => entry instanceof TFile).map((entry) => entry.path).sort() : [];
+    size: async (file) => {
+      const stat = await info(file);
+      if (!stat) throw new Error(`Dictionary file is missing: ${file}`);
+      return stat.size;
     },
+    companions: (file) => children(parentPath(file)),
     readAsset: async (file, asset, maxSize) => {
       const parent = parentPath(file);
       const path = normalizePath(parent ? `${parent}/${asset}` : asset);
-      const match = vault.getAbstractFileByPath(path);
-      if (!(match instanceof TFile) || match.stat.size > maxSize) return undefined;
-      const bytes = await vault.readBinary(match);
+      const match = await info(path);
+      if (!match || match.size > maxSize) return undefined;
+      const bytes = await match.read();
       return bytes.byteLength <= maxSize ? new Uint8Array(bytes) : undefined;
     },
   };
+}
+
+export function isCompanion(mdx: string, file: string): boolean {
+  const base = fileName(mdx).replace(/\.mdx$/i, "").toLowerCase();
+  const name = fileName(file).toLowerCase();
+  if (!name.endsWith(".mdd")) return false;
+  const stem = name.slice(0, -4);
+  return stem === base || (stem.startsWith(base + ".") && /^\d+$/.test(stem.slice(base.length + 1)));
 }

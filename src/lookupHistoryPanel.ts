@@ -1,7 +1,8 @@
 import { asyncUi } from "./asyncUi";
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
-import { LOOKUP_HISTORY_KEY, lookupKey, readLookupHistory, saveLookupWords } from "./lookupHistory";
+import { LOOKUP_HISTORY_KEY, lookupKey, readLookupHistory } from "./lookupHistory";
+import type { Books } from "./reading/store";
 import type { LookupRecord } from "./lookupHistory";
 import { normalizeQuery } from "./lookupSelection";
 import { LANGUAGES } from "./settings";
@@ -9,7 +10,7 @@ import type { OblishSettings } from "./settings";
 import { parseTags, wordKey } from "./vocabulary";
 
 export function createLookupHistoryPanel(
-  host: HTMLElement, app: App, getSettings: () => OblishSettings, getDeviceProfile: () => string,
+  host: HTMLElement, app: App, getSettings: () => OblishSettings, books: Books,
   openLookup: (record: LookupRecord) => void,
 ): () => void {
   const panel = host.createEl("details", { cls: "oblish-lookup-history" });
@@ -19,7 +20,7 @@ export function createLookupHistoryPanel(
     type: "search", placeholder: "Search history", attr: { "aria-label": "Search lookup history" },
   });
   const language = filters.createEl("select", { attr: { "aria-label": "Filter history by language" } });
-  const clear = filters.createEl("button", { text: "Clear all history" });
+  const clear = filters.createEl("button", { text: "Clear all history", cls: "vl-danger" });
 
   const controls = panel.createDiv({ cls: "youglish-dictionary-actions oblish-history-controls" });
   const allLabel = controls.createEl("label");
@@ -28,7 +29,8 @@ export function createLookupHistoryPanel(
   const tags = controls.createEl("input", {
     type: "text", placeholder: "Tags (optional)", attr: { "aria-label": "Tags for selected words" },
   });
-  const save = controls.createEl("button", { text: "Add selected to vocabulary" });
+  const destination=controls.createEl("input",{type:"text",attr:{"aria-label":"Word list path"}});
+  const save = controls.createEl("button", { text: "Save to word list", cls: "mod-cta" });
   const count = panel.createEl("p", { cls: "oblish-history-count", attr: { "aria-live": "polite" } });
   const list = panel.createEl("ul", {
     cls: "oblish-lookup-history-list", attr: { tabindex: "0", "aria-label": "Recent lookup queries" },
@@ -48,6 +50,7 @@ export function createLookupHistoryPanel(
 
   function render(): void {
     if (!panel.open) return;
+    if(!destination.value) destination.value=books.paths[0]??"Reading vocabulary.md";
     const history = read();
     const languageFilter = language.value;
     const languages = new Set<string>(history.map((record) => record.language));
@@ -124,11 +127,13 @@ export function createLookupHistoryPanel(
     const batch = rows.filter(({ key }) => selected.has(key));
     updateSelection();
     try {
-      const { total, unlinked } = await saveLookupWords(app.vault,
-        batch.map(({ record }) => record), parseTags(tags.value), getSettings(), getDeviceProfile());
+      const labels=parseTags(tags.value);
+      await books.saveBatch(destination.value,batch.map(({record})=>({
+        word:record.query,language:record.language,tags:labels,meaning:"",example:"",note:"",
+      })));
       for (const { key } of batch) selected.delete(key);
       for (const { key, checkbox } of rows) checkbox.checked = selected.has(key);
-      new Notice(`${total} saved to vocabulary${unlinked ? ` · ${unlinked} without a dictionary reference` : ""}.`);
+      new Notice(`Saved to ${destination.value}.`);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error));
     } finally {

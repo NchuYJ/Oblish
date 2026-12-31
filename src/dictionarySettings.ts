@@ -1,4 +1,9 @@
+import { relativePath, sourceLocation } from "./dictionaryPaths";
+export { sourceLocation, sourceMatches } from "./dictionaryPaths";
+import { displayFolderSettings, localPathInput, VaultPathPicker } from "./dictionaryFolderSettings";
 import { asyncUi } from "./asyncUi";
+import { withIcon } from "./ui";
+import { isRecord } from "./jsonValues";
 import { App, Modal, Platform, Setting } from "obsidian";
 import type OblishPlugin from "./main";
 
@@ -14,6 +19,7 @@ export interface DictionarySource {
   format: "mdx" | "iframe";
   device: string;
   inUse: boolean;
+  useFolder?: boolean;
   devicePaths?: Record<string, string>;
   openMode?: WebOpenMode;
   resultExpansion?: ResultExpansion;
@@ -25,14 +31,10 @@ export function dictionaryOrder(sources: DictionarySource[], youGlishPosition?: 
   return ordered;
 }
 
-export function sourceLocation(source: DictionarySource, profile: string): string {
-  const key = profile.toLowerCase();
-  const override = Object.entries(source.devicePaths ?? {}).find(([device]) => device.toLowerCase() === key)?.[1];
-  return override?.trim() || ((!source.device || source.device.toLowerCase() === key) ? source.location.trim() : "");
-}
-
-export function sourceMatches(source: DictionarySource, language: string, profile: string): boolean {
-  return source.inUse && (!source.language || source.language === language) && Boolean(sourceLocation(source, profile));
+function saveOrder(plugin: OblishPlugin, order: ReturnType<typeof dictionaryOrder>) {
+  const dictionaries = order.filter((item) => item !== "youglish");
+  const position = order.indexOf("youglish");
+  return plugin.updateSettings({ dictionaries, youGlishPosition: position < dictionaries.length ? position : undefined });
 }
 
 export function readSources(value: unknown): DictionarySource[] {
@@ -47,6 +49,7 @@ export function readSources(value: unknown): DictionarySource[] {
     inUse: typeof source.inUse === "boolean" ? source.inUse : favorite === true,
     openMode: source.kind === "web" ? readOpenMode(source.openMode) : undefined,
     resultExpansion: readResultExpansion(source.resultExpansion),
+    useFolder: source.kind === "local" && source.useFolder === true ? true : undefined,
     devicePaths: Object.fromEntries(Object.entries(source.devicePaths ?? {}).filter(([key, path]) =>
       key.trim() && typeof path === "string" && path.trim())),
   }));
@@ -64,11 +67,17 @@ export function isResultExpanded(source: DictionarySource, autoExpand: boolean):
   return source.resultExpansion === "expanded" || (source.resultExpansion !== "collapsed" && autoExpand);
 }
 
+function fieldLabel(parent: HTMLElement, text: string) {
+  const label = parent.createEl("label", { cls: "vl-source-field" });
+  label.createSpan({ text });
+  return label;
+}
+
 function addExpansionSelect(
   row: HTMLElement, name: string, value: ResultExpansion, change: (value: ResultExpansion) => Promise<void>,
   allowAutomatic = true,
 ): HTMLSelectElement {
-  const select = row.createEl("td").createEl("select", { attr: { "aria-label": `Default expansion for ${name}` } });
+  const select = fieldLabel(row, "Default expansion").createEl("select", { attr: { "aria-label": `Default expansion for ${name}` } });
   if (allowAutomatic) select.createEl("option", { value: "auto", text: "Automatic" });
   select.createEl("option", { value: "expanded", text: "Expanded" });
   select.createEl("option", { value: "collapsed", text: "Collapsed" });
@@ -78,50 +87,99 @@ function addExpansionSelect(
 }
 
 export function displayDictionarySettings(container: HTMLElement, plugin: OblishPlugin, refresh: () => void): void {
+  const clearChecks = displayFolderSettings(container, plugin, () => render());
   new Setting(container).setName("Device profile")
     .setDesc(`Automatically detected: ${plugin.detectedDevice}. Enter an alias to override it on this device.`)
     .addText((input) => input.setPlaceholder(plugin.detectedDevice).setValue(plugin.deviceOverride)
-      .onChange((value) => plugin.setDeviceProfile(value.trim())));
+      .onChange((value) => { plugin.setDeviceProfile(value.trim()); render(); }));
 
-  const grouping = container.createDiv();
   const fields = {
     order: "Search order", language: "Language", kind: "Type", format: "Format", inUse: "In use", device: "Device",
   } as const;
   type Group = keyof typeof fields;
-  const render = (field: Group, focus?: { index: number; direction: -1 | 1 }) => {
-    grouping.empty();
+  const panel = container.createDiv({ cls: "vl-sources" });
+  const toolbar = panel.createDiv({ cls: "vl-source-tools" });
+  const group = toolbar.createEl("select", { attr: { "aria-label": "Group dictionaries by" } });
+  for (const [value, text] of Object.entries(fields)) group.createEl("option", { value, text });
+  group.onchange = () => render();
+  const open = new Set<string>();
+  for (const kind of ["local", "web"] as const) {
+    const local = kind === "local";
+    const add = withIcon(toolbar.createEl("button", {
+      text: local ? "Add local MDX" : "Add web dictionary", type: "button",
+    }), "plus");
+    add.onclick = asyncUi(async () => {
+      const id = crypto.randomUUID();
+      await addSource(plugin, kind, id);
+      open.add(id);
+      render();
+      const input = list.querySelector<HTMLInputElement>(`[data-source="${id}"] input[aria-label="Name"]`);
+      input?.focus();
+      input?.scrollIntoView({ block: "nearest" });
+    });
+  }
+  const hint = panel.createEl("small", { cls: "vl-source-hint" });
+  const list = panel.createDiv({ cls: "vl-source-list" });
+  list.addEventListener("input", clearChecks);
+  const languageLabel = (key: string) =>
+    Object.entries(plugin.dictionaryLanguages).find(([id]) => id === key)?.[1] ?? (key || "All languages");
+  const render = (focus?: { index: number; direction: -1 | 1 }) => {
+    const field = group.value as Group;
+    clearChecks();
+    list.empty();
+    hint.setText(field === "order"
+      ? "Select a name to edit. Use the arrows to change lookup order."
+      : "Select a name to edit. Switch to Search order to reorder dictionaries.");
     const order = dictionaryOrder(plugin.settings.dictionaries, plugin.settings.youGlishPosition);
-    const table = grouping.createEl("table", { cls: "youglish-dictionary-table oblish-dictionary-sources" });
-    const header = table.createEl("thead").createEl("tr");
-    for (const label of ["Order", "Name", "Type / format", "File, folder or URL", "Language", "Device", "In use", "Default expansion", "Actions"]) {
-      header.createEl("th", { text: label, attr: { scope: "col" } });
-    }
-    const renderRow = (section: HTMLElement, source: DictionarySource | "youglish") => {
-      const row = section.createEl("tr");
-      const rank = row.createEl("td");
+    const renderRow = (source: DictionarySource | "youglish") => {
+      const id = source === "youglish" ? "youglish" : source.id;
+      const current = () => plugin.settings.dictionaries.find((item) => item.id === id);
+      const row = list.createDiv({ cls: "vl-source", attr: { "data-source": id } });
+      const bar = row.createDiv({ cls: "vl-source-bar" });
       const index = order.indexOf(source);
+      bar.createSpan({ cls: "vl-source-rank", text: String(index + 1) });
+      const toggle = bar.createEl("button", { cls: "vl-source-toggle", type: "button" });
+      withIcon(toggle, "chevron-right");
+      const summary = toggle.createSpan({ cls: "vl-source-summary" });
+      const title = summary.createEl("strong");
+      const meta = summary.createEl("small");
+      const describe = () => {
+        const item = current();
+        title.setText(item ? item.name.trim() || item.location.trim() || "Unnamed dictionary" : "YouGlish");
+        meta.setText(item ? [item.kind === "local" ? "Local MDX" : "Web", languageLabel(item.language), item.device]
+          .filter(Boolean).join(" · ") : "Web · Query language");
+        toggle.title = item ? sourceLocation(item, plugin.dictionaryDevice) || title.textContent : "youglish.com";
+        check.setAttribute("aria-label", `In use · ${title.textContent}`);
+        bar.querySelectorAll<HTMLButtonElement>(".vl-source-order button").forEach((button, i) => {
+          button.title = `Move ${title.textContent} ${i === 0 ? "up" : "down"}`;
+          button.setAttribute("aria-label", button.title);
+        });
+      };
+      const enabled = bar.createEl("label", { cls: "vl-source-enabled" });
+      const check = enabled.createEl("input", { type: "checkbox" });
+      enabled.createSpan({ text: "In use" });
+      check.checked = source === "youglish" ? plugin.settings.showYouGlish : source.inUse;
+      check.onchange = asyncUi(async () => {
+        if (source === "youglish") await plugin.updateSettings({ showYouGlish: check.checked });
+        else await updateSource(plugin, id, { inUse: check.checked });
+        if (field === "inUse") render();
+      });
       if (field === "order") {
-        const controls = rank.createDiv({ cls: "oblish-dictionary-order" });
-        const name = source === "youglish" ? "YouGlish" : source.name.trim() || source.location || "dictionary";
+        const controls = bar.createDiv({ cls: "vl-source-order" });
         const addMoveButton = (direction: -1 | 1) => {
           const target = index + direction;
-          const label = `Move ${name} ${direction === -1 ? "up" : "down"}`;
-          const button = controls.createEl("button", {
-            text: direction === -1 ? "↑" : "↓", type: "button", attr: { "aria-label": label, title: label },
-          });
+          const button = withIcon(controls.createEl("button", { type: "button" }), direction === -1 ? "arrow-up" : "arrow-down");
           button.disabled = target < 0 || target >= order.length;
           button.addEventListener("click", () => {
-            const neighbor = order[target];
-            if (!neighbor) return;
-            const next = [...order];
+            // Use current settings so a move cannot undo edits made since the last render.
+            const next = dictionaryOrder(plugin.settings.dictionaries, plugin.settings.youGlishPosition);
+            const neighbor = next[target];
+            const moving = next[index];
+            if (!neighbor || !moving) return;
             next[index] = neighbor;
-            next[target] = source;
-            const dictionaries = next.filter((entry) => entry !== "youglish");
-            const position = next.indexOf("youglish");
-            void plugin.updateSettings({
-              dictionaries, youGlishPosition: position < dictionaries.length ? position : undefined,
-            });
-            render(field, { index: target, direction });
+            next[target] = moving;
+            void saveOrder(plugin, next);
+            render({ index: target, direction });
           });
           return button;
         };
@@ -131,96 +189,95 @@ export function displayDictionarySettings(container: HTMLElement, plugin: Oblish
           const button = focus.direction === -1 ? up : down;
           (button.disabled ? (button === up ? down : up) : button).focus({ preventScroll: true });
         }
-      } else rank.textContent = String(index + 1);
-      if (source === "youglish") renderYouGlishRow(row, plugin);
-      else renderSource(row, plugin, source, () => render(field), refresh);
+      }
+      describe();
+      const editor = row.createDiv({ cls: "vl-source-editor" });
+      editor.id = crypto.randomUUID();
+      toggle.setAttribute("aria-controls", editor.id);
+      const showEditor = () => {
+        editor.hidden = !open.has(id);
+        toggle.setAttribute("aria-expanded", String(!editor.hidden));
+        editor.empty();
+        if (editor.hidden) return;
+        if (source === "youglish") {
+          addExpansionSelect(editor, "YouGlish", plugin.settings.youGlishExpanded ? "expanded" : "collapsed",
+            (value) => plugin.updateSettings({ youGlishExpanded: value === "expanded" }), false);
+        } else {
+          renderSource(editor, plugin, current() ?? source, () => render(), refresh, describe);
+        }
+      };
+      showEditor();
+      toggle.onclick = () => {
+        if (open.has(id)) {
+          open.delete(id);
+          if (field === "device" && source !== "youglish" && current()?.device !== source.device) {
+            render();
+            return;
+          }
+        }
+        else open.add(id);
+        showEditor();
+      };
     };
 
     if (field === "order") {
-      const section = table.createEl("tbody");
-      for (const source of order) renderRow(section, source);
+      for (const source of order) renderRow(source);
       return;
     }
 
-    renderRow(table.createEl("tbody"), "youglish");
+    renderRow("youglish");
     const groups = new Map<string, DictionarySource[]>();
     for (const source of plugin.settings.dictionaries) {
       const key = String(source[field] || (field === "device" ? "All devices" : "All languages"));
       const label = field === "inUse" ? (source.inUse ? "In use" : "Disabled")
-        : field === "language" ? (Object.entries(plugin.dictionaryLanguages).find(([id]) => id === key)?.[1] ?? key) : key;
-      const group = groups.get(label) ?? [];
-      group.push(source);
-      groups.set(label, group);
+        : field === "language" ? languageLabel(key) : key;
+      const entries = groups.get(label) ?? [];
+      entries.push(source);
+      groups.set(label, entries);
     }
 
     for (const [label, sources] of groups) {
-      const section = table.createEl("tbody");
-      section.createEl("tr").createEl("th", { text: label, attr: { colspan: "9", scope: "rowgroup" } });
-      for (const source of sources) renderRow(section, source);
+      list.createDiv({ cls: "vl-source-group", text: `${label} · ${sources.length}` });
+      for (const source of sources) renderRow(source);
     }
   };
-  new Setting(container).setName("Dictionary table")
-    .setDesc("Use Search order to move dictionaries up or down. New lookups follow that order.")
-    .addDropdown((dropdown) => dropdown
-      .addOptions({ ...fields }).setValue("order").onChange((value) => render(value as Group)));
-  new Setting(container).setName("Dictionaries")
-    .addButton((button) => button.setButtonText("Add local MDX").onClick(async () => {
-      await addSource(plugin, "local");
-      refresh();
-    }))
-    .addButton((button) => button.setButtonText("Add web dictionary").onClick(async () => {
-      await addSource(plugin, "web");
-      refresh();
-    }));
-  grouping.addClass("youglish-dictionary-table-wrap");
-  container.appendChild(grouping);
-  render("order");
+  render();
 }
 
-function renderYouGlishRow(row: HTMLElement, plugin: OblishPlugin): void {
-  row.createEl("th", { text: "YouGlish", attr: { scope: "row" } });
-  row.createEl("td", { text: "Web / iframe" });
-  row.createEl("td", { text: "youglish.com" });
-  row.createEl("td", { text: "Query language" });
-  row.createEl("td", { text: "All devices" });
-  const enabled = row.createEl("td").createEl("label", { text: " Enabled" });
-  const checkbox = enabled.createEl("input", { attr: { type: "checkbox" } });
-  enabled.prepend(checkbox);
-  checkbox.checked = plugin.settings.showYouGlish;
-  checkbox.addEventListener("change", () => void plugin.updateSettings({ showYouGlish: checkbox.checked }));
-  addExpansionSelect(row, "YouGlish", plugin.settings.youGlishExpanded ? "expanded" : "collapsed",
-    (value) => plugin.updateSettings({ youGlishExpanded: value === "expanded" }), false);
-  row.createEl("td");
+function updateSource(plugin: OblishPlugin, id: string, changes: Partial<DictionarySource>) {
+  return plugin.updateSettings({
+    dictionaries: plugin.settings.dictionaries.map((item) => item.id === id ? { ...item, ...changes } : item),
+  });
 }
 
-async function addSource(plugin: OblishPlugin, kind: DictionarySource["kind"]): Promise<void> {
+async function addSource(plugin: OblishPlugin, kind: DictionarySource["kind"], id: string): Promise<void> {
   await plugin.updateSettings({ dictionaries: [...plugin.settings.dictionaries, {
-    id: crypto.randomUUID(), name: "", location: "", language: "", device: "",
-    inUse: false, kind, format: kind === "local" ? "mdx" : "iframe",
+    id, name: "", location: "", language: "", device: "",
+    useFolder: kind === "local" || undefined, inUse: false, kind, format: kind === "local" ? "mdx" : "iframe",
   }] });
 }
 
 function renderSource(
   row: HTMLElement, plugin: OblishPlugin, source: DictionarySource,
-  refresh: () => void, refreshSettings: () => void,
+  refresh: () => void, refreshSettings: () => void, describe: () => void,
 ): void {
-  const update = (changes: Partial<DictionarySource>) => plugin.updateSettings({
-    dictionaries: plugin.settings.dictionaries.map((item) => item.id === source.id ? { ...item, ...changes } : item),
-  });
+  const update = (changes: Partial<DictionarySource>) => {
+    const saved = updateSource(plugin, source.id, changes);
+    describe();
+    return saved;
+  };
   const textInput = (label: string, value: string, placeholder: string, change: (value: string) => Promise<void>) => {
-    const input = row.createEl("td").createEl("input", { attr: {
+    const field = fieldLabel(row, label);
+    if (label === "Search URL") field.addClass("vl-source-wide");
+    const input = field.createEl("input", { attr: {
       type: "text", "aria-label": label, placeholder,
     } });
     input.value = value;
     input.addEventListener("input", () => void change(input.value));
+    return input;
   };
   textInput("Name", source.name, "Dictionary name", (name) => update({ name }));
-  row.createEl("td", { text: source.kind === "local" ? "Local / MDX" : "Web / iframe" });
-  textInput("Location", source.location, source.kind === "local"
-    ? (Platform.isDesktopApp ? "MDX file or folder" : "Vault-relative MDX file or folder")
-    : "HTTPS page or search URL",
-    (location) => update({ location }));
-  const language = row.createEl("td").createEl("select", { attr: { "aria-label": "Language" } });
+  const language = fieldLabel(row, "Language").createEl("select", { attr: { "aria-label": "Language" } });
   language.createEl("option", { value: "", text: "All languages" });
   for (const [value, text] of Object.entries(plugin.dictionaryLanguages)) {
     language.createEl("option", { value, text });
@@ -230,19 +287,15 @@ function renderSource(
     await update({ language: language.value });
     refresh();
   }));
-  textInput("Device group", source.device, "All devices", (device) => update({ device: device.trim() }));
-  const inUse = row.createEl("td").createEl("input", { attr: { type: "checkbox", "aria-label": "In use" } });
-  inUse.checked = source.inUse;
-  inUse.addEventListener("change", asyncUi(async () => {
-    await update({ inUse: inUse.checked });
-    refresh();
-  }));
+  const showPath = source.kind === "local"
+    ? localPathInput(row.createDiv("vl-source-wide"), plugin, source, update, refresh) : undefined;
+  if (source.kind === "web") textInput("Search URL", source.location, "HTTPS page or search URL", (location) => update({ location }));
+  const device = textInput("Device group", source.device, "All devices", (value) => update({ device: value.trim() }));
   const expansion = addExpansionSelect(row, source.name || "dictionary", source.resultExpansion ?? "auto",
     (resultExpansion) => update({ resultExpansion }));
   expansion.disabled = Platform.isDesktopApp && source.kind === "web" && source.openMode === "webviewer";
-  const actions = row.createEl("td");
   if (source.kind === "web") {
-    const mode = actions.createEl("select", { attr: {
+    const mode = fieldLabel(row, "Open in").createEl("select", { attr: {
       "aria-label": `Open mode for ${source.name || "web dictionary"}`,
       title: "Choose how this dictionary opens when you look up a word.",
     } });
@@ -256,6 +309,7 @@ function renderSource(
       void update({ openMode });
     });
   }
+  const actions = row.createDiv("vl-source-actions");
   if (source.kind === "local") {
     actions.createEl("button", { text: "Device paths", attr: { type: "button" } }).addEventListener("click", () => {
       new DevicePathsModal(plugin.app, plugin.deviceProfile, source.devicePaths ?? {}, async (devicePaths) => {
@@ -264,21 +318,37 @@ function renderSource(
       }).open();
     });
   }
-  if (source.device && !sourceLocation(source, plugin.deviceProfile)) {
-    actions.createEl("button", { text: `Switch to ${source.device}`, attr: { type: "button" } })
-      .addEventListener("click", () => {
-        plugin.setDeviceProfile(source.device);
-        refreshSettings();
-      });
-  }
-  actions.createEl("button", { text: "Remove", attr: { type: "button" } }).addEventListener("click", asyncUi(async () => {
+  const switchDevice = actions.createEl("button", { type: "button" });
+  switchDevice.onclick = () => {
+    plugin.setDeviceProfile(device.value.trim());
+    refreshSettings();
+  };
+  const showDevice = () => {
+    const name = device.value.trim();
+    switchDevice.hidden = !name || name.toLowerCase() === plugin.deviceProfile.toLowerCase() ||
+      Boolean(sourceLocation({ ...source, device: name }, plugin.dictionaryDevice));
+    switchDevice.setText(`Switch to ${name}`);
+  };
+  showDevice();
+  device.oninput = () => { showDevice(); showPath?.(); };
+  const remove = actions.createEl("button", { text: "Remove", cls: "vl-source-remove", type: "button" });
+  const confirm = row.createDiv("vl-source-confirm");
+  confirm.hidden = true;
+  remove.onclick = () => {
+    confirm.hidden = false;
+    confirm.empty();
+    confirm.createSpan({ text: "Remove this dictionary from settings? Files will be kept." });
+    const cancel = confirm.createEl("button", { text: "Cancel", type: "button" });
+    cancel.onclick = () => { confirm.hidden = true; remove.focus(); };
+    cancel.focus();
+    confirm.createEl("button", { text: "Remove dictionary", cls: "mod-warning", type: "button" }).onclick = asyncUi(removeSource);
+  };
+  async function removeSource() {
     const order = dictionaryOrder(plugin.settings.dictionaries, plugin.settings.youGlishPosition)
       .filter((item) => item === "youglish" || item.id !== source.id);
-    const dictionaries = order.filter((item) => item !== "youglish");
-    const position = order.indexOf("youglish");
-    await plugin.updateSettings({ dictionaries, youGlishPosition: position < dictionaries.length ? position : undefined });
+    await saveOrder(plugin, order);
     refresh();
-  }));
+  }
 }
 
 class DevicePathsModal extends Modal {
@@ -287,6 +357,7 @@ class DevicePathsModal extends Modal {
 
   onOpen(): void {
     this.setTitle("Dictionary paths by device");
+    this.contentEl.createEl("p", { text: "These overrides are shared by profile. Use a vault path on mobile. Remove an override to use the dictionary folder again." });
     const table = this.contentEl.createDiv();
     const edits: { device: HTMLInputElement; path: HTMLInputElement }[] = [];
     const addRow = (device: string, path: string) => {
@@ -298,6 +369,9 @@ class DevicePathsModal extends Modal {
       fields.device.value = device;
       fields.path.value = path;
       edits.push(fields);
+      row.createEl("button", { text: "Browse vault" }).onclick = () => {
+        new VaultPathPicker(this.app, false, (value) => { fields.path.value = value; }).open();
+      };
       row.createEl("button", { text: "Remove" }).addEventListener("click", () => {
         edits.splice(edits.indexOf(fields), 1);
         row.remove();
@@ -324,6 +398,11 @@ class DevicePathsModal extends Modal {
         status.textContent = "Use one path per device profile.";
         return;
       }
+      if (!Platform.isDesktopApp && entries.some(([name, path]) =>
+        name.toLowerCase() === this.device.toLowerCase() && !relativePath(path))) {
+        status.textContent = "Choose a path inside this vault for the current device.";
+        return;
+      }
       save.disabled = true;
       try {
         await this.save(Object.fromEntries(entries));
@@ -334,4 +413,3 @@ class DevicePathsModal extends Modal {
     }));
   }
 }
-import { isRecord } from "./jsonValues";

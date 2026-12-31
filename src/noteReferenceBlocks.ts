@@ -76,15 +76,3 @@ function sourceEditorTexts(app: App): Map<string, string> {
   }
   return openNotes;
 }
-
-export async function countEntryBlocks(app: App, source: string): Promise<number> {
-  const openNotes = sourceEditorTexts(app);
-  const files = app.vault.getMarkdownFiles();
-  let count = 0;
-  for (let index = 0; index < files.length; index += 16) {
-    const counts = await Promise.all(files.slice(index, index + 16).map(async (file) =>
-      entryBlockLines(openNotes.get(file.path) ?? await app.vault.cachedRead(file), source).length));
-    count += counts.reduce((total, value) => total + value, 0);
-  }
-  return count;
-}

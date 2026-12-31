@@ -1,10 +1,12 @@
 {
 	"name": "oblish",
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"description": "Dictionary lookup, vocabulary, and dictation for Obsidian.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
+		"test": "node --test tests/study.mjs tests/dictionaryPaths.mjs",
+		"test:study": "node --test tests/study.mjs",
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",

@@ -1,10 +1,8 @@
-import type { App, Vault } from "obsidian";
-import { findLocalEntryReference, saveEntryReference } from "./noteDictionaryEntry";
-import { withReferenceMutation } from "./noteReferenceBlocks";
+import type { App } from "obsidian";
 import { normalizeQuery, MAX_QUERY_LENGTH } from "./lookupSelection";
 import { isYouGlishLanguage, MAX_HISTORY } from "./settings";
-import type { OblishSettings, YouGlishLanguage } from "./settings";
-import { readVocabulary, saveWord, updateVocabulary, vocabularyKey } from "./vocabulary";
+import type { YouGlishLanguage } from "./settings";
+import { vocabularyKey } from "./vocabulary";
 
 export const LOOKUP_HISTORY_KEY = "oblish-lookup-history";
 
@@ -44,33 +42,4 @@ export function trimLookupHistory(app: App, limit: number): void {
   app.saveLocalStorage(LOOKUP_HISTORY_KEY, readLookupHistory(saved, limit));
 }
 
-export async function saveLookupWords(
-  vault: Vault, history: LookupRecord[], tags: string[], settings: OblishSettings, profile: string,
-): Promise<{ total: number; unlinked: number }> {
-  const words = [...new Map(history.map((record) => [vocabularyKey(record.query, record.language), record])).values()];
-  return withReferenceMutation(vault, async () => {
-    const existing = new Map((await readVocabulary(vault)).words.map((word) => [vocabularyKey(word.word, word.language), word]));
-    const references = new Map<string, string>();
-    for (const { query, language } of words) {
-      const key = vocabularyKey(query, language);
-      const saved = existing.get(key);
-      if (saved?.referenceId) continue;
-      const reference = await findLocalEntryReference(vault, settings.dictionaries, profile, language, query);
-      if (reference) references.set(key, (await saveEntryReference(vault, reference)).id);
-    }
-
-    let unlinked = 0;
-    await updateVocabulary(vault, (data) => {
-      const savedWords = new Map(data.words.map((word) => [vocabularyKey(word.word, word.language), word]));
-      for (const { query, language } of words) {
-        const key = vocabularyKey(query, language);
-        const existingWord = savedWords.get(key);
-        const referenceId = existingWord?.referenceId ? undefined : references.get(key);
-        if (!referenceId && !existingWord?.referenceId) unlinked++;
-        saveWord(data, query, tags, { language, referenceId, referenceKind: referenceId ? "local" : undefined });
-      }
-    });
-    return { total: words.length, unlinked };
-  });
-}
 import { isRecord } from "./jsonValues";

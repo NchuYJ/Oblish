@@ -1,4 +1,6 @@
+import type { DictionaryDevice } from "./dictionaryPaths";
 import { asyncUi } from "./asyncUi";
+import { withIcon } from "./ui";
 import { ItemView, Platform, WorkspaceLeaf } from "obsidian";
 import { LANGUAGES, MAX_HISTORY } from "./settings";
 import type { YouGlishLanguage, OblishSettings } from "./settings";
@@ -10,14 +12,19 @@ import { LOOKUP_HISTORY_KEY, lookupKey, readLookupHistory, rememberLookup } from
 import type { LookupRecord } from "./lookupHistory";
 import { createLookupHistoryPanel } from "./lookupHistoryPanel";
 import { startPlayerServer } from "./youGlishPlayerServer";
+import type { EbookLibrary } from "./ebookLibrary";
+import { renderEbookExamples } from "./ebookExamples";
+import type { Reader } from "./reading/reader";
+import type { SelectionOrigin } from "./reading/store";
 
 export const OBLISH_VIEW = "youglish-lookup-view";
 
-type LookupPage = LookupRecord & { getEditor?: () => Editor | undefined };
+type LookupPage = LookupRecord & { getEditor?: () => Editor | undefined; origin?: SelectionOrigin };
 
 export class OblishView extends ItemView {
   private playerServer?: ReturnType<typeof startPlayerServer>;
   private reverseSearch?: AbortController;
+  private ebookSearch?: AbortController;
   private pages: LookupPage[] = [];
   private page = -1;
   private back!: HTMLButtonElement;
@@ -30,9 +37,11 @@ export class OblishView extends ItemView {
   private language?: HTMLElement;
 
   constructor(
-    leaf: WorkspaceLeaf, private getSettings: () => OblishSettings, private getDeviceProfile: () => string,
+    leaf: WorkspaceLeaf, private getSettings: () => OblishSettings, private getDeviceProfile: () => DictionaryDevice,
     private lookupSelection: () => Promise<void>, private lookupText: (text: string) => Promise<void>,
     private lookupClipboard: (clipboard: Clipboard | undefined) => Promise<void>,
+    private ebookLibrary: EbookLibrary,
+    private reader: Reader,
   ) {
     super(leaf);
   }
@@ -72,7 +81,7 @@ export class OblishView extends ItemView {
       type: "search", placeholder: "Enter a word or phrase", attr: { "aria-label": "Lookup text" },
     });
     this.query = query;
-    form.createEl("button", { text: "Search", type: "submit", cls: "mod-cta" });
+    withIcon(form.createEl("button", { text: "Search", type: "submit", cls: "mod-cta" }), "search");
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       void this.lookupText(query.value);
@@ -80,7 +89,7 @@ export class OblishView extends ItemView {
 
     const toolbar = header.createDiv({ cls: "oblish-lookup-tools" });
     const sources = toolbar.createDiv({ cls: "oblish-lookup-buttons" });
-    const paste = sources.createEl("button", { text: "Look up clipboard", type: "button" });
+    const paste = withIcon(sources.createEl("button", { text: "Clipboard", type: "button", attr: { "aria-label": "Look up clipboard", title: "Look up clipboard" } }), "clipboard");
     paste.addEventListener("click", asyncUi(async () => {
       paste.disabled = true;
       try {
@@ -89,7 +98,7 @@ export class OblishView extends ItemView {
         paste.disabled = false;
       }
     }));
-    const lookup = sources.createEl("button", { text: "Look up selection", type: "button" });
+    const lookup = withIcon(sources.createEl("button", { text: "Selection", type: "button", attr: { "aria-label": "Look up selection", title: "Look up selection" } }), "text-select");
     lookup.addEventListener("mousedown", (event) => event.preventDefault());
     lookup.addEventListener("click", () => { void this.lookupSelection(); });
     const navigation = toolbar.createDiv({ cls: "oblish-lookup-buttons" });
@@ -100,7 +109,7 @@ export class OblishView extends ItemView {
     this.language = toolbar.createSpan({ cls: "oblish-lookup-language", attr: { title: "Language for the next search" } });
     this.applyAppearance();
     this.results = this.contentEl.createDiv({ cls: "oblish-lookup-results" });
-    this.renderHistory = createLookupHistoryPanel(this.contentEl, this.app, this.getSettings, this.getDeviceProfile, (record) => {
+    this.renderHistory = createLookupHistoryPanel(this.contentEl, this.app, this.getSettings, this.reader.books, (record) => {
       void this.search(record);
       this.results.scrollIntoView({ block: "start" });
     });
@@ -113,12 +122,12 @@ export class OblishView extends ItemView {
     this.updateNavigation();
   }
 
-  async search(record: LookupRecord, getEditor?: () => Editor | undefined): Promise<void> {
+  async search(record: LookupRecord, getEditor?: () => Editor | undefined, origin?: SelectionOrigin): Promise<void> {
     const current = this.pages[this.page];
     if (current && lookupKey(current) === lookupKey(record)) {
-      this.pages[this.page] = { ...record, getEditor: getEditor ?? current.getEditor };
+      this.pages[this.page] = { ...record, getEditor, origin };
     } else {
-      this.pages = [...this.pages.slice(0, this.page + 1), { ...record, getEditor }].slice(-MAX_HISTORY);
+      this.pages = [...this.pages.slice(0, this.page + 1), { ...record, getEditor, origin }].slice(-MAX_HISTORY);
       this.page = this.pages.length - 1;
     }
     const limit = this.getSettings().lookupHistoryLimit;
@@ -139,6 +148,7 @@ export class OblishView extends ItemView {
     this.page = index;
     this.updateNavigation();
     this.reverseSearch?.abort();
+    this.ebookSearch?.abort();
     this.results.empty();
     const { query, language, reverse, getEditor } = entry;
     const settings = { ...this.getSettings(), language };
@@ -150,8 +160,19 @@ export class OblishView extends ItemView {
       return;
     }
     const cards = this.results.createDiv();
+    const actions = heading.createDiv({cls:"youglish-dictionary-actions vl-save-fallback"});
+    const save = (definition = "") =>
+      void this.reader.save(entry.origin,language,definition,undefined,query);
+    const fallback = withIcon(actions.createEl("button", { text: "Save to word list", cls: "mod-cta" }), "bookmark-plus");
+    fallback.onclick = () => save();
+    if (settings.ebookSources.length) {
+      const controller = new AbortController();
+      this.ebookSearch = controller;
+      renderEbookExamples(this.results, this.app, this.ebookLibrary, settings.ebookSources,
+        query, language, controller.signal, getEditor);
+    }
     await renderDictionaries(this.app, cards, query, settings, this.getDeviceProfile(), getEditor,
-      () => this.renderYouGlish(cards, query, language, settings.youGlishExpanded));
+      () => this.renderYouGlish(cards, query, language, settings.youGlishExpanded), save, entry.origin?.file);
   }
 
   private renderYouGlish(cards: HTMLElement, query: string, language: YouGlishLanguage, expanded: boolean): void {
@@ -256,6 +277,7 @@ export class OblishView extends ItemView {
 
   async onClose(): Promise<void> {
     this.reverseSearch?.abort();
+    this.ebookSearch?.abort();
     this.viewResize?.disconnect();
     this.viewResize = undefined;
     this.viewHeight = 0;

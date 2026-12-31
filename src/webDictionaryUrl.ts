@@ -1,10 +1,11 @@
+import type { DictionaryDevice } from "./dictionaryPaths";
 import { sourceLocation, sourceMatches } from "./dictionarySettings";
 import type { DictionarySource, WebOpenMode } from "./dictionarySettings";
 
 const QUERY_KEYS = new Set(["w", "q", "query", "word", "term", "search", "searchword", "keyword", "text"]);
 
 export function dictionaryTargets(
-  sources: DictionarySource[], word: string, language: string, profile: string, mode: WebOpenMode,
+  sources: DictionarySource[], word: string, language: string, profile: DictionaryDevice, mode: WebOpenMode,
 ): { id: string; url: string }[] {
   const targets = new Map<string, { id: string; url: string }>();
   for (const source of sources) {

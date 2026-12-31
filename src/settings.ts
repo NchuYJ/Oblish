@@ -1,12 +1,14 @@
 import { asyncUi } from "./asyncUi";
 import { App, PluginSettingTab, Setting } from "obsidian";
-import { ATTACHMENTS_FOLDER, ATTACHMENT_FILES, attachmentPaths, parseAttachmentsFolder } from "./attachmentPaths";
+import { ATTACHMENTS_FOLDER, ATTACHMENT_FILES, parseAttachmentsFolder } from "./attachmentPaths";
 import type OblishPlugin from "./main";
 import { displayDictionarySettings, readSources } from "./dictionarySettings";
 import type { DictionarySource } from "./dictionarySettings";
-import { displayVocabularySettings } from "./vocabularySettings";
 import { DEFAULT_TRANSFER, readTransfer } from "./vocabularyTransfer";
 import type { VocabularyTransfer } from "./vocabularyTransfer";
+import { readEbookSources } from "./ebookSources";
+import type { EbookSource } from "./ebookSources";
+import { displayEbookSettings } from "./ebookSettings";
 
 export const LANGUAGES = {
   arabic: "Arabic",
@@ -42,6 +44,9 @@ export const MAX_HISTORY = 200;
 const HISTORY_LIMITS: readonly number[] = [10, 25, 50, 100, MAX_HISTORY];
 
 export interface OblishSettings {
+  wordListDestination: "book" | "table" | "both";
+  readingBooks: string[];
+  inheritReadingTags: boolean;
   attachmentsFolder: string;
   language: YouGlishLanguage;
   playerHeight: number;
@@ -57,10 +62,15 @@ export interface OblishSettings {
   showYouGlish: boolean;
   youGlishExpanded: boolean;
   youGlishPosition?: number;
+  desktopDictionaryFolder?: string;
   dictionaries: DictionarySource[];
+  ebookSources: EbookSource[];
 }
 
 export const DEFAULT_SETTINGS: OblishSettings = {
+  wordListDestination: "book",
+  readingBooks: [],
+  inheritReadingTags: true,
   attachmentsFolder: ATTACHMENTS_FOLDER,
   language: "english",
   playerHeight: 75,
@@ -76,6 +86,7 @@ export const DEFAULT_SETTINGS: OblishSettings = {
   showYouGlish: true,
   youGlishExpanded: false,
   dictionaries: [],
+  ebookSources: [],
 };
 
 export function isYouGlishLanguage(value: unknown): value is YouGlishLanguage {
@@ -84,6 +95,10 @@ export function isYouGlishLanguage(value: unknown): value is YouGlishLanguage {
 
 export function readSettings(data: (Partial<OblishSettings> & { vocabularyTransfer?: VocabularyTransfer }) | null): OblishSettings {
   return {
+    wordListDestination: data?.wordListDestination === "both" || data?.wordListDestination === "table"
+      ? data.wordListDestination : DEFAULT_SETTINGS.wordListDestination,
+    readingBooks: Array.isArray(data?.readingBooks) ? data.readingBooks.filter(p => typeof p === 'string' && /\.md$/i.test(p)) : [],
+    inheritReadingTags: data?.inheritReadingTags !== false,
     attachmentsFolder: parseAttachmentsFolder(data?.attachmentsFolder) ?? ATTACHMENTS_FOLDER,
     language: isYouGlishLanguage(data?.language) ? data.language : DEFAULT_SETTINGS.language,
     playerHeight: boundedNumber(data?.playerHeight, 30, 95, DEFAULT_SETTINGS.playerHeight),
@@ -101,7 +116,9 @@ export function readSettings(data: (Partial<OblishSettings> & { vocabularyTransf
     youGlishExpanded: data?.youGlishExpanded === true,
     youGlishPosition: typeof data?.youGlishPosition === "number"
       && Number.isSafeInteger(data.youGlishPosition) && data.youGlishPosition >= 0 ? data.youGlishPosition : undefined,
+    desktopDictionaryFolder: typeof data?.desktopDictionaryFolder === "string" ? data.desktopDictionaryFolder : undefined,
     dictionaries: readSources(data?.dictionaries),
+    ebookSources: readEbookSources(data?.ebookSources),
   };
 }
 
@@ -126,6 +143,8 @@ export class OblishSettingTab extends PluginSettingTab {
       heading.tabIndex = -1;
       const link = navigation.createEl("button", { text: name, type: "button" });
       link.addEventListener("click", () => {
+        navigation.querySelector("[aria-current]")?.removeAttribute("aria-current");
+        link.setAttribute("aria-current", "location");
         heading.focus({ preventScroll: true });
         group.scrollIntoView({ block: "start" });
       });
@@ -161,6 +180,21 @@ export class OblishSettingTab extends PluginSettingTab {
         .setDynamicTooltip()
         .onChange(async (value) => this.plugin.updateSettings({ viewPadding: value })));
 
+    const lists = section("Word lists");
+    new Setting(lists)
+      .setName("Save to word list")
+      .setDesc("Choose where to save words selected in Markdown. Without a source note, you can choose a separate file when saving.")
+      .addDropdown(dropdown => dropdown
+        .addOptions({ book: "Add to separate word list", table: "Add to end of note", both: "Save to both" })
+        .setValue(this.plugin.settings.wordListDestination)
+        .onChange(async value => {
+          if (value === "book" || value === "table" || value === "both")
+            await this.plugin.updateSettings({ wordListDestination: value });
+        }));
+
+    new Setting(lists).setName("Manage word lists")
+      .setDesc("Import or export vocabulary, search entries and edit multiple rows in a Markdown list.")
+      .addButton(button => button.setButtonText("Manage words").onClick(() => this.plugin.reader.manage()));
     const history = section("History");
     new Setting(history)
       .setName("Lookup history limit")
@@ -183,7 +217,7 @@ export class OblishSettingTab extends PluginSettingTab {
       (value) => `${value} px of inner space around the card and definition.`);
 
     displayDictionarySettings(section("Dictionaries"), this.plugin, () => this.display());
-    displayVocabularySettings(section("Vocabulary"), this.plugin);
+    displayEbookSettings(section("Ebook examples"), this.plugin);
 
     const attachments = section("Attachments");
     const folder = new Setting(attachments).setName("Attachments folder");
@@ -219,8 +253,7 @@ export class OblishSettingTab extends PluginSettingTab {
       saveFolder.click();
     });
     const files = attachments.createEl("ul");
-    const { exportPrefix } = attachmentPaths(this.app.vault);
-    for (const [label, filename] of [...ATTACHMENT_FILES, ["Vocabulary exports", `${exportPrefix.split("/").pop()}*`]]) {
+    for (const [label, filename] of [...ATTACHMENT_FILES.slice(1), ["Personal recordings (local)", "voice.db"]]) {
       const item = files.createEl("li");
       item.appendText(`${label} · `);
       item.createEl("code", { text: filename });
