@@ -1,8 +1,8 @@
 import { MarkdownRenderChild, MarkdownView, Notice, Platform, Plugin, TFile, TFolder, View } from "obsidian";
-import { OBLISH_VIEW, OblishView } from "./OblishView";
-import { DEFAULT_SETTINGS, LANGUAGES, readSettings, OblishSettingTab } from "./settings";
+import { VOCABLAB_VIEW, VocabLabView } from "./VocabLabView";
+import { DEFAULT_SETTINGS, LANGUAGES, readSettings, VocabLabSettingTab } from "./settings";
 import type { Editor, TAbstractFile, WorkspaceLeaf } from "obsidian";
-import type { OblishSettings } from "./settings";
+import type { VocabLabSettings } from "./settings";
 import { ENTRY_BLOCK, reconcileEntryReferences, renderNoteEntry } from "./noteDictionaryEntry";
 import type { ReferenceScanCache } from "./noteReferenceBlocks";
 import { deviceFolder, FOLDER_KEY, type DictionaryDevice, type DictionaryPlatform } from "./dictionaryPaths";
@@ -12,16 +12,17 @@ import { withReferenceMutation } from "./noteReferenceBlocks";
 import { DICTATION_BLOCK, renderDictationBlock } from "./vocabularyDictation";
 import { browserBookmarklet, MAX_QUERY_LENGTH, normalizeQuery, selectedText, selectedWebViewText } from "./lookupSelection";
 import { trimLookupHistory } from "./lookupHistory";
-import { EbookLibrary } from "./ebookLibrary";
+import { VaultExamplesIndex } from "./vaultExamplesIndex";
 import { STUDY, StudyView } from "./study/view";
 import { Sessions } from "./study/session";
 import { Reader } from "./reading/reader";
 import type { SelectionOrigin } from "./reading/store";
 import { parseWords, type Word } from "./study/core";
 import { readingTable } from "./reading/format";
+import { NewWordListDialog } from "./reading/dialog";
 import { isYouGlishLanguage } from "./settings";
 
-export default class OblishPlugin extends Plugin {
+export default class VocabLabPlugin extends Plugin {
   settings = { ...DEFAULT_SETTINGS };
   dictionaryLanguages = LANGUAGES;
   deviceOverride = "";
@@ -31,12 +32,13 @@ export default class OblishPlugin extends Plugin {
   dictionaryFolder = "";
   get dictionaryDevice(): DictionaryDevice { return { profile: this.deviceProfile, folder: this.dictionaryFolder }; }
   private pendingSave = Promise.resolve();
-  private openingLookupView?: Promise<OblishView | undefined>;
+  private openingLookupView?: Promise<VocabLabView | undefined>;
   private lookupRevision = 0;
   private dictionaryTabs = new Map<string, WorkspaceLeaf>();
   private noteEntries = new Set<HTMLElement>();
   private study!: Sessions;
   reader!: Reader;
+  vaultExamples!: VaultExamplesIndex;
 
   async onload(): Promise<void> {
     const saved = await this.loadData() as Parameters<typeof readSettings>[0];
@@ -58,11 +60,32 @@ export default class OblishPlugin extends Plugin {
       this.detectedDevice = typeof id === "string" && id ? id : `Obsidian-${crypto.randomUUID().slice(0, 8)}`;
       this.app.saveLocalStorage("youglish-device-id", this.detectedDevice);
     }
-    const ebookLibrary = new EbookLibrary(this.app);
+    this.vaultExamples = new VaultExamplesIndex(this.app, () => ({ ...this.settings.vaultExamples,
+      exclude: [...this.settings.vaultExamples.exclude, ...this.settings.readingBooks] }));
+    this.vaultExamples.watch(this);
+    this.addCommand({ id: "rebuild-vault-examples", name: "Rebuild vault examples index", callback: async () => { await this.vaultExamples.rebuild(); new Notice(`Vault examples: ${this.vaultExamples.status.indexed} notes indexed.`); } });
+    this.addCommand({ id: "clear-vault-examples", name: "Clear vault examples cache", callback: () => this.vaultExamples.clear() });
     const sessions = this.study = new Sessions(this);
     this.reader = new Reader(this, sessions, (word, language, origin) => {
       void this.runLookup(word, undefined, false, true, origin, language);
     });
+    const newWordList = (editor: Editor, file: TFile | null) => {
+      if (!file) { new Notice("Open a Markdown note first."); return; }
+      new NewWordListDialog(this.reader.books, file, editor).open();
+    };
+    this.addCommand({ id: "insert-word-table", name: "New word list at cursor", icon: "table",
+      editorCallback: (editor, info) => newWordList(editor, info.file) });
+    this.registerEvent(this.app.workspace.on("editor-menu", (menu, editor, info) => {
+      menu.addItem(item => item.setTitle("New word list at cursor").setIcon("table").onClick(() => newWordList(editor, info.file)));
+    }));
+    this.addCommand({ id: "normalize-word-list-titles", name: "Convert word list headings to plain titles", icon: "type",
+      editorCallback: async (_editor, info) => {
+        if (!info.file) return;
+        try {
+          const changed = await this.reader.books.normalizeWordListTitles(info.file);
+          new Notice(changed ? "Word list titles updated. Document headings were preserved." : "Word list titles already use plain text.");
+        } catch (error) { new Notice(String(error)); }
+      } });
     this.addCommand({
       id: "practice-reading-note", name: "Practice this reading note", icon: "book-open",
       callback: async () => {
@@ -76,6 +99,7 @@ export default class OblishPlugin extends Plugin {
       },
     });
     for (const [mode, name] of [["manage", "Manage word list"], ["import", "Import word list"], ["export", "Export word list"]] as const) {
+      if (mode !== "manage" && !Platform.isDesktopApp) continue;
       this.addCommand({ id: mode + "-word-list", name, callback: async () => {
         const file = this.app.workspace.getActiveFile();
         const active = file?.extension === "md" && (this.settings.readingBooks.includes(file.path) || readingTable(await this.reader.books.text(file)));
@@ -92,12 +116,12 @@ export default class OblishPlugin extends Plugin {
       id: "open-topic-dictation", name: "Topic dictation", icon: "headphones",
       callback: () => this.openStudy(),
     });
-    this.register(() => ebookLibrary.close());
-    this.registerView(OBLISH_VIEW, (leaf) => new OblishView(
-      leaf, () => this.settings, () => this.dictionaryDevice, () => this.lookupSelection(), (text) => this.runLookup(text),
-      (clipboard) => this.lookupClipboard(clipboard), ebookLibrary, this.reader,
+    this.registerView(VOCABLAB_VIEW, (leaf) => new VocabLabView(
+      leaf, () => this.settings, () => this.dictionaryDevice, () => this.lookupSelection(),
+      (text, language) => this.runLookup(text, undefined, false, true, undefined, language),
+      (clipboard) => this.lookupClipboard(clipboard), this.reader, this.vaultExamples,
     ));
-    this.addSettingTab(new OblishSettingTab(this.app, this));
+    this.addSettingTab(new VocabLabSettingTab(this.app, this));
     this.registerMarkdownCodeBlockProcessor(ENTRY_BLOCK, (source, element, context) => {
       const child = new MarkdownRenderChild(element);
       this.noteEntries.add(element);
@@ -112,7 +136,7 @@ export default class OblishPlugin extends Plugin {
     this.addCommand({
       id: "open-lookup-view",
       name: "Open lookup view",
-      callback: () => { void this.getLookupView(); },
+      callback: async () => { (await this.getLookupView())?.focusQuery(); },
     });
     this.addCommand({
       id: "vocabulary-dictation",
@@ -167,7 +191,7 @@ export default class OblishPlugin extends Plugin {
         }
       },
     });
-    this.registerObsidianProtocolHandler("oblish-lookup", ({ text }) => {
+    for (const route of ["vocablab-lookup", "oblish-lookup"]) this.registerObsidianProtocolHandler(route, ({ text }) => {
       if (typeof text === "string" && normalizeQuery(text)) void this.runLookup(text, undefined, false, false);
     });
   }
@@ -178,7 +202,7 @@ export default class OblishPlugin extends Plugin {
       if (!clipboard) throw new Error("Clipboard unavailable");
       text = await clipboard.readText();
     } catch {
-      new Notice("Clipboard access is unavailable. Paste the text into the vocablab search box.");
+      new Notice("Clipboard access is unavailable. Paste the text into the VocabLab search box.");
       const view = await this.getLookupView();
       view?.focusQuery();
       return;
@@ -202,7 +226,7 @@ export default class OblishPlugin extends Plugin {
       await this.runLookup(text, undefined, reverse);
       return;
     }
-    const doc = active?.containerEl.ownerDocument ?? document;
+    const doc = active?.containerEl.ownerDocument ?? activeDocument;
     const note = active instanceof MarkdownView && active.getMode() === "source" ? active : undefined;
     const path = note?.file?.path;
     const editor = note?.editor;
@@ -264,7 +288,7 @@ export default class OblishPlugin extends Plugin {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         void reconcileEntryReferences(this.app, cache, () => !stopped && revision === current)
-          .catch((error: unknown) => console.error("Could not reconcile vocablab dictionary references", error));
+          .catch((error: unknown) => console.error("Could not reconcile VocabLab dictionary references", error));
       }, 1200);
     };
     const { vault, workspace } = this.app;
@@ -336,21 +360,25 @@ export default class OblishPlugin extends Plugin {
       withReferenceMutation(vault, () => moveAttachments(vault, destination, commit)));
   }
 
-  updateSettings(changes: Partial<Omit<OblishSettings, "attachmentsFolder">>): Promise<void> {
+  updateSettings(changes: Partial<Omit<VocabLabSettings, "attachmentsFolder">>): Promise<void> {
     const historyLimitChanged = changes.lookupHistoryLimit !== undefined
       && changes.lookupHistoryLimit !== this.settings.lookupHistoryLimit;
     const settings = { ...this.settings, ...changes };
     this.settings = settings;
-    if (changes.readingBooks) void this.reader.refresh().catch((e: unknown) => new Notice(String(e)));
+    if (changes.readingBooks || changes.wordTableDensity !== undefined || changes.wordTableFontScale !== undefined
+      || changes.wordTableLayout || changes.wordListColumns || changes.wordPopup || changes.wordPopupFields)
+      void this.reader.refresh().catch((e: unknown) => new Notice(String(e)));
     if (historyLimitChanged) trimLookupHistory(this.app, settings.lookupHistoryLimit);
     if (changes.noteEntryWidth !== undefined || changes.noteEntryHeight !== undefined
       || changes.noteEntryFontScale !== undefined || changes.noteEntryPadding !== undefined) {
       for (const element of this.noteEntries) this.applyNoteAppearance(element);
     }
 
-    for (const leaf of this.app.workspace.getLeavesOfType(OBLISH_VIEW)) {
-      if (leaf.view instanceof OblishView) {
-        leaf.view.applyAppearance();
+    for (const leaf of this.app.workspace.getLeavesOfType(VOCABLAB_VIEW)) {
+      if (leaf.view instanceof VocabLabView) {
+        leaf.view.applyAppearance(changes.language !== undefined);
+        if (changes.wordTableDensity !== undefined || changes.wordTableFontScale !== undefined || changes.wordListColumns !== undefined)
+          leaf.view.refreshWordListAppearance(changes.wordListColumns !== undefined);
         if (historyLimitChanged) leaf.view.refreshHistory();
       }
     }
@@ -358,7 +386,7 @@ export default class OblishPlugin extends Plugin {
     this.pendingSave = this.pendingSave
       .then(() => this.saveData({ ...settings, attachmentsFolder: this.settings.attachmentsFolder }))
       .catch((error: unknown) => {
-        console.error("Could not save vocablab settings", error);
+        console.error("Could not save VocabLab settings", error);
         new Notice("Could not save VocabLab settings.");
       });
     return this.pendingSave;
@@ -366,20 +394,27 @@ export default class OblishPlugin extends Plugin {
 
   private applyNoteAppearance(element: HTMLElement): void {
     const { noteEntryWidth, noteEntryHeight, noteEntryFontScale, noteEntryPadding } = this.settings;
-    element.style.setProperty("--oblish-note-width", `${noteEntryWidth}%`);
-    element.style.setProperty("--oblish-note-height", `${noteEntryHeight}px`);
-    element.style.setProperty("--oblish-note-font-scale", String(noteEntryFontScale / 100));
-    element.style.setProperty("--oblish-note-padding", `${noteEntryPadding}px`);
+    element.setCssProps({
+      "--vocablab-note-width": `${noteEntryWidth}%`,
+      "--vocablab-note-height": `${noteEntryHeight}px`,
+      "--vocablab-note-font-scale": String(noteEntryFontScale / 100),
+      "--vocablab-note-padding": `${noteEntryPadding}px`,
+    });
   }
 
-  private getLookupView(): Promise<OblishView | undefined> {
+  async openWordLists(path?: string, mode: 'manage' | 'import' | 'export' = 'manage', row?: number): Promise<void> {
+    const view = await this.getLookupView();
+    await view?.showWordLists(path, mode, row);
+  }
+
+  private getLookupView(): Promise<VocabLabView | undefined> {
     this.openingLookupView ??= this.revealLookupView().finally(() => { this.openingLookupView = undefined; });
     return this.openingLookupView;
   }
 
-  private async revealLookupView(): Promise<OblishView | undefined> {
+  private async revealLookupView(): Promise<VocabLabView | undefined> {
     const { workspace } = this.app;
-    let leaf = workspace.getLeavesOfType(OBLISH_VIEW)[0];
+    let leaf = workspace.getLeavesOfType(VOCABLAB_VIEW)[0];
     if (!leaf) {
       const rightLeaf = workspace.getRightLeaf(false);
       if (!rightLeaf) {
@@ -387,9 +422,9 @@ export default class OblishPlugin extends Plugin {
         return;
       }
       leaf = rightLeaf;
-      await leaf.setViewState({ type: OBLISH_VIEW, active: true });
+      await leaf.setViewState({ type: VOCABLAB_VIEW, active: true });
     }
     await workspace.revealLeaf(leaf);
-    return leaf.view instanceof OblishView ? leaf.view : undefined;
+    return leaf.view instanceof VocabLabView ? leaf.view : undefined;
   }
 }

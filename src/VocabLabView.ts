@@ -1,9 +1,8 @@
 import type { DictionaryDevice } from "./dictionaryPaths";
-import { asyncUi } from "./asyncUi";
-import { withIcon } from "./ui";
+import { asyncUi, withIcon } from "./ui";
 import { ItemView, Platform, WorkspaceLeaf } from "obsidian";
-import { LANGUAGES, MAX_HISTORY } from "./settings";
-import type { YouGlishLanguage, OblishSettings } from "./settings";
+import { isYouGlishLanguage, LANGUAGES, MAX_HISTORY } from "./settings";
+import type { YouGlishLanguage, VocabLabSettings } from "./settings";
 import type { Editor } from "obsidian";
 import { renderDictionaries } from "./dictionaryResults";
 import { reverseLookupLocal } from "./localDictionary";
@@ -12,19 +11,21 @@ import { LOOKUP_HISTORY_KEY, lookupKey, readLookupHistory, rememberLookup } from
 import type { LookupRecord } from "./lookupHistory";
 import { createLookupHistoryPanel } from "./lookupHistoryPanel";
 import { startPlayerServer } from "./youGlishPlayerServer";
-import type { EbookLibrary } from "./ebookLibrary";
-import { renderEbookExamples } from "./ebookExamples";
+import { renderVaultExamples } from "./vaultExamples";
+import type { VaultExamplesIndex } from "./vaultExamplesIndex";
+import { WordListManager, type ListAction } from "./reading/manager";
+import { languageCode } from "./study/languages";
 import type { Reader } from "./reading/reader";
 import type { SelectionOrigin } from "./reading/store";
 
-export const OBLISH_VIEW = "youglish-lookup-view";
+export const VOCABLAB_VIEW = "youglish-lookup-view";
 
 type LookupPage = LookupRecord & { getEditor?: () => Editor | undefined; origin?: SelectionOrigin };
 
-export class OblishView extends ItemView {
+export class VocabLabView extends ItemView {
   private playerServer?: ReturnType<typeof startPlayerServer>;
   private reverseSearch?: AbortController;
-  private ebookSearch?: AbortController;
+  private exampleSearch?: AbortController;
   private pages: LookupPage[] = [];
   private page = -1;
   private back!: HTMLButtonElement;
@@ -34,61 +35,123 @@ export class OblishView extends ItemView {
   private viewHeight = 0;
   private results!: HTMLElement;
   private query?: HTMLInputElement;
-  private language?: HTMLElement;
+  private language?: HTMLSelectElement;
+  private lookupPanel!: HTMLElement;
+  private listsPanel!: HTMLElement;
+  private lookupTab!: HTMLButtonElement;
+  private listsTab!: HTMLButtonElement;
+  private manager?: WordListManager;
 
   constructor(
-    leaf: WorkspaceLeaf, private getSettings: () => OblishSettings, private getDeviceProfile: () => DictionaryDevice,
-    private lookupSelection: () => Promise<void>, private lookupText: (text: string) => Promise<void>,
+    leaf: WorkspaceLeaf, private getSettings: () => VocabLabSettings, private getDeviceProfile: () => DictionaryDevice,
+    private lookupSelection: () => Promise<void>, private lookupText: (text: string, language: string) => Promise<void>,
     private lookupClipboard: (clipboard: Clipboard | undefined) => Promise<void>,
-    private ebookLibrary: EbookLibrary,
     private reader: Reader,
+    private vaultExamples: VaultExamplesIndex,
   ) {
     super(leaf);
   }
 
-  applyAppearance(): void {
+  applyAppearance(syncLanguage = true): void {
     const { playerHeight, viewPadding } = this.getSettings();
-    this.contentEl.style.setProperty("--youglish-player-height", `${playerHeight}vh`);
-    this.contentEl.style.setProperty("--youglish-view-padding", `${viewPadding}px`);
-    if (this.language) this.language.textContent = LANGUAGES[this.getSettings().language];
+    this.contentEl.setCssProps({
+      "--youglish-player-height": `${playerHeight}vh`,
+      "--youglish-view-padding": `${viewPadding}px`,
+    });
+    if (syncLanguage && this.language) this.language.value = this.getSettings().language;
     this.applyHistoryHeight();
   }
 
   private applyHistoryHeight(): void {
     const percent = this.getSettings().lookupHistoryHeightPercent;
     const height = this.viewHeight > 0 ? `${this.viewHeight * percent / 100}px` : `${percent}vh`;
-    this.contentEl.style.setProperty("--oblish-history-height", height);
+    this.contentEl.setCssProps({ "--vocablab-history-height": height });
   }
 
   getViewType(): string {
-    return OBLISH_VIEW;
+    return VOCABLAB_VIEW;
   }
 
   getDisplayText(): string {
-    return "vocablab";
+    return "VocabLab";
+  }
+
+  private selectPanel(lists: boolean): void {
+    if (!lists) this.manager?.stopAudio();
+    this.lookupPanel.hidden = lists;
+    this.listsPanel.hidden = !lists;
+    if (this.language) this.language.hidden = lists;
+    this.lookupTab.setAttribute("aria-pressed", String(!lists));
+    this.listsTab.setAttribute("aria-pressed", String(lists));
+    this.contentEl.scrollTop = 0;
+  }
+
+  refreshWordListAppearance(columnsChanged: boolean): void {
+    this.manager?.refreshAppearance(columnsChanged);
+  }
+
+  async showWordLists(path?: string, mode: ListAction = 'manage', row?: number): Promise<void> {
+    this.selectPanel(true);
+    this.manager ??= new WordListManager(this.reader.books, this.listsPanel, (query, storedLanguage) => {
+      const language = languageCode(storedLanguage) ?? storedLanguage;
+      void this.search({ query, language: isYouGlishLanguage(language) ? language : this.getSettings().language, reverse: false });
+    });
+    await this.manager.open(path, mode, row);
   }
 
   focusQuery(): void {
+    this.selectPanel(false);
     this.query?.focus();
     this.query?.select();
   }
 
   async onOpen(): Promise<void> {
+    const changed = (file: { path: string }) => this.manager?.noteChanged(file.path);
+    this.registerEvent(this.app.workspace.on("editor-change", (_, info) => { if (info.file) changed(info.file); }));
+    this.registerEvent(this.app.vault.on("modify", changed));
+    this.registerEvent(this.app.vault.on("create", changed));
+    this.registerEvent(this.app.vault.on("delete", changed));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      this.manager?.noteChanged(oldPath);
+      changed(file);
+    }));
     this.contentEl.addClass("youglish-view");
-    const header = this.contentEl.createDiv({ cls: "oblish-lookup-header" });
-    const form = header.createEl("form", { cls: "oblish-lookup-form" });
+    const nav = this.contentEl.createDiv({ cls: "vl-lookup-nav" });
+    this.lookupTab = nav.createEl("button", { type: "button", text: "Lookup" });
+    this.listsTab = nav.createEl("button", { type: "button", text: "Word lists" });
+    this.lookupPanel = this.contentEl.createDiv({ cls: "vl-lookup-panel" });
+    this.listsPanel = this.contentEl.createDiv({ cls: "vl-lists-panel" });
+    this.lookupTab.onclick = () => this.focusQuery();
+    this.listsTab.onclick = asyncUi(async () => {
+      if (this.manager) this.selectPanel(true);
+      else await this.showWordLists();
+    });
+    this.selectPanel(false);
+    const header = this.lookupPanel.createDiv({ cls: "vocablab-lookup-header" });
+    const language = this.language = nav.createEl("select", { cls: "vl-lookup-language dropdown", attr: { "aria-label": "Lookup language" } });
+    for (const [value, text] of Object.entries(LANGUAGES)) language.createEl("option", { value, text });
+    language.onchange = asyncUi(async () => {
+      const value = language.value;
+      if (!isYouGlishLanguage(value)) return;
+      const entry = this.pages[this.page];
+      await this.reader.books.plugin.updateSettings({ language: value });
+      if (value !== language.value || this.lookupPanel.hidden || !entry || this.pages[this.page] !== entry ||
+          entry.language === value || this.query?.value !== entry.query) return;
+      await this.search({ query: entry.query, language: value, reverse: entry.reverse }, entry.getEditor, entry.origin);
+    });
+    const form = header.createEl("form", { cls: "vocablab-lookup-form" });
     const query = form.createEl("input", {
       type: "search", placeholder: "Enter a word or phrase", attr: { "aria-label": "Lookup text" },
     });
     this.query = query;
-    withIcon(form.createEl("button", { text: "Search", type: "submit", cls: "mod-cta" }), "search");
+    withIcon(form.createEl("button", { text: "Search", type: "submit" }), "search");
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void this.lookupText(query.value);
+      void this.lookupText(query.value, language.value);
     });
 
-    const toolbar = header.createDiv({ cls: "oblish-lookup-tools" });
-    const sources = toolbar.createDiv({ cls: "oblish-lookup-buttons" });
+    const toolbar = header.createDiv({ cls: "vocablab-lookup-tools" });
+    const sources = toolbar.createDiv({ cls: "vocablab-lookup-buttons" });
     const paste = withIcon(sources.createEl("button", { text: "Clipboard", type: "button", attr: { "aria-label": "Look up clipboard", title: "Look up clipboard" } }), "clipboard");
     paste.addEventListener("click", asyncUi(async () => {
       paste.disabled = true;
@@ -101,15 +164,14 @@ export class OblishView extends ItemView {
     const lookup = withIcon(sources.createEl("button", { text: "Selection", type: "button", attr: { "aria-label": "Look up selection", title: "Look up selection" } }), "text-select");
     lookup.addEventListener("mousedown", (event) => event.preventDefault());
     lookup.addEventListener("click", () => { void this.lookupSelection(); });
-    const navigation = toolbar.createDiv({ cls: "oblish-lookup-buttons" });
+    const navigation = toolbar.createDiv({ cls: "vocablab-lookup-buttons" });
     this.back = navigation.createEl("button", { text: "←", type: "button", attr: { "aria-label": "Back", title: "Back" } });
     this.forward = navigation.createEl("button", { text: "→", type: "button", attr: { "aria-label": "Forward", title: "Forward" } });
     this.back.addEventListener("click", () => { void this.navigate(this.page - 1); });
     this.forward.addEventListener("click", () => { void this.navigate(this.page + 1); });
-    this.language = toolbar.createSpan({ cls: "oblish-lookup-language", attr: { title: "Language for the next search" } });
     this.applyAppearance();
-    this.results = this.contentEl.createDiv({ cls: "oblish-lookup-results" });
-    this.renderHistory = createLookupHistoryPanel(this.contentEl, this.app, this.getSettings, this.reader.books, (record) => {
+    this.results = this.lookupPanel.createDiv({ cls: "vocablab-lookup-results" });
+    this.renderHistory = createLookupHistoryPanel(this.lookupPanel, this.app, this.getSettings, this.reader.books, (record) => {
       void this.search(record);
       this.results.scrollIntoView({ block: "start" });
     });
@@ -123,6 +185,7 @@ export class OblishView extends ItemView {
   }
 
   async search(record: LookupRecord, getEditor?: () => Editor | undefined, origin?: SelectionOrigin): Promise<void> {
+    this.selectPanel(false);
     const current = this.pages[this.page];
     if (current && lookupKey(current) === lookupKey(record)) {
       this.pages[this.page] = { ...record, getEditor, origin };
@@ -148,11 +211,13 @@ export class OblishView extends ItemView {
     this.page = index;
     this.updateNavigation();
     this.reverseSearch?.abort();
-    this.ebookSearch?.abort();
+    this.exampleSearch?.abort();
     this.results.empty();
     const { query, language, reverse, getEditor } = entry;
+    if (this.query) this.query.value = query;
+    if (this.language) this.language.value = language;
     const settings = { ...this.getSettings(), language };
-    const heading = this.results.createDiv({ cls: "oblish-result-heading" });
+    const heading = this.results.createDiv({ cls: "vocablab-result-heading" });
     heading.createEl("h2", { text: query });
     heading.createSpan({ text: reverse ? `${LANGUAGES[language]} · Reverse lookup` : LANGUAGES[language] });
     if (reverse) {
@@ -163,14 +228,11 @@ export class OblishView extends ItemView {
     const actions = heading.createDiv({cls:"youglish-dictionary-actions vl-save-fallback"});
     const save = (definition = "") =>
       void this.reader.save(entry.origin,language,definition,undefined,query);
-    const fallback = withIcon(actions.createEl("button", { text: "Save to word list", cls: "mod-cta" }), "bookmark-plus");
+    const fallback = withIcon(actions.createEl("button", { text: "Save to word list" }), "bookmark-plus");
     fallback.onclick = () => save();
-    if (settings.ebookSources.length) {
-      const controller = new AbortController();
-      this.ebookSearch = controller;
-      renderEbookExamples(this.results, this.app, this.ebookLibrary, settings.ebookSources,
-        query, language, controller.signal, getEditor);
-    }
+    const controller = new AbortController();
+    this.exampleSearch = controller;
+    renderVaultExamples(this.results, this.app, this.vaultExamples, query, controller.signal, getEditor);
     await renderDictionaries(this.app, cards, query, settings, this.getDeviceProfile(), getEditor,
       () => this.renderYouGlish(cards, query, language, settings.youGlishExpanded), save, entry.origin?.file);
   }
@@ -194,7 +256,7 @@ export class OblishView extends ItemView {
     loadWhenOpen();
   }
 
-  private async renderReverse({ query, language, getEditor }: LookupPage, settings: OblishSettings): Promise<void> {
+  private async renderReverse({ query, language, getEditor }: LookupPage, settings: VocabLabSettings): Promise<void> {
     const controller = new AbortController();
     this.reverseSearch = controller;
     const profile = this.getDeviceProfile();
@@ -277,12 +339,14 @@ export class OblishView extends ItemView {
 
   async onClose(): Promise<void> {
     this.reverseSearch?.abort();
-    this.ebookSearch?.abort();
+    this.exampleSearch?.abort();
     this.viewResize?.disconnect();
     this.viewResize = undefined;
     this.viewHeight = 0;
     this.renderHistory = undefined;
     this.query = undefined;
+    this.manager?.close();
+    this.manager = undefined;
     this.language = undefined;
     this.pages = [];
     this.page = -1;

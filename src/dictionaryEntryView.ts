@@ -1,4 +1,4 @@
-import { asyncUi } from "./asyncUi";
+import { asyncUi } from "./ui";
 import { Notice } from "obsidian";
 import type { LocalEntry } from "./localDictionary";
 import { audioLabel, describeAudio } from "./dictionaryAudio";
@@ -91,19 +91,19 @@ export function renderDictionaryEntry(container: HTMLElement, entry: LocalEntry,
         if (editorTypography) {
           const typography = container.ownerDocument.defaultView?.getComputedStyle(container);
           if (typography) {
-            const scale = Number(typography.getPropertyValue("--oblish-note-font-scale")) || 1;
+            const scale = Number(typography.getPropertyValue("--vocablab-note-font-scale")) || 1;
             const zoom = doc.defaultView?.CSS.supports("zoom", "1") ? scale : 1;
             const fontSize = `${parseFloat(typography.fontSize) / zoom}px`;
-            const padding = parseFloat(typography.getPropertyValue("--oblish-note-padding") || "8");
+            const padding = parseFloat(typography.getPropertyValue("--vocablab-note-padding") || "8");
             doc.body.style.setProperty("zoom", String(zoom));
-            doc.documentElement.style.fontSize = fontSize;
+            doc.documentElement.style.setProperty("font-size", fontSize);
             doc.documentElement.style.setProperty("--lookup-text-size", fontSize);
             doc.documentElement.style.setProperty("--lookup-line-height", `${parseFloat(typography.lineHeight) / zoom}px`);
             doc.documentElement.style.setProperty("--lookup-text-font", typography.fontFamily);
             doc.documentElement.style.setProperty("--lookup-note-padding", `${padding / zoom}px`);
           }
         }
-        frame.style.height = `${Math.min(1800, Math.ceil(doc.body.getBoundingClientRect().height) + 2)}px`;
+        frame.setCssStyles({ height: `${Math.min(1800, Math.ceil(doc.body.getBoundingClientRect().height) + 2)}px` });
       }
     };
     const observer = new ResizeObserver(fit);

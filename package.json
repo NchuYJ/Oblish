@@ -1,11 +1,12 @@
 {
-	"name": "oblish",
-	"version": "1.1.0",
+	"name": "vocablab",
+	"version": "1.2.0",
 	"description": "Dictionary lookup, vocabulary, and dictation for Obsidian.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
-		"test": "node --test tests/study.mjs tests/dictionaryPaths.mjs",
+		"test": "node --test tests/study.mjs tests/dictionaryPaths.mjs tests/vaultExamples.mjs tests/examplePresentation.mjs",
+		"test:vault-benchmark": "node tests/vaultExamples.mjs --benchmark",
 		"test:study": "node --test tests/study.mjs",
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
@@ -20,11 +21,13 @@
 		"esbuild": "^0.25.12",
 		"eslint": "^9.39.4",
 		"eslint-plugin-obsidianmd": "0.6.0",
+		"fake-indexeddb": "^6.2.9",
 		"globals": "^17.6.0",
 		"jiti": "^2.6.1",
 		"obsidian": "latest",
 		"typescript": "^5.8.3",
-		"typescript-eslint": "^8.59.1"
+		"typescript-eslint": "^8.59.1",
+		"yaml": "^2.9.1"
 	},
 	"allowScripts": {
 		"esbuild@0.25.12": true

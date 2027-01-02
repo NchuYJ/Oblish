@@ -1,17 +1,11 @@
 import { TFile, Vault } from "obsidian";
 import { attachmentFile, attachmentPaths } from "./attachmentPaths";
 import { isRecord, isStringArray } from "./jsonValues";
+import { parseTags } from "./tags";
+export { parseTags };
 
 export function wordKey(word: string): string {
   return word.trim().normalize("NFKC").toLowerCase();
-}
-
-export function parseTags(value: string): string[] {
-  const tags = value.split(/[\s,，]+/).filter(Boolean).map((tag) => tag.replace(/^#/, ""));
-  if (tags.some((tag) => !/^[\p{L}\p{M}\p{N}_-]+(?:\/[\p{L}\p{M}\p{N}_-]+)*$/u.test(tag) || /^\d+$/.test(tag))) {
-    throw new Error("Use letters, numbers, underscores, hyphens or / for tags.");
-  }
-  return [...new Set(tags)];
 }
 
 export function vocabularyKey(word: string, language?: string): string {

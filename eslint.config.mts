@@ -22,7 +22,7 @@ export default defineConfig(
 			},
 			parserOptions: {
 				projectService: {
-					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'tests/study.mjs', 'tests/dictionaryPaths.mjs'],
+					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'tests/study.mjs', 'tests/dictionaryPaths.mjs', 'tests/vaultExamples.mjs', 'tests/examplePresentation.mjs'],
 				},
 				tsconfigRootDir: import.meta.dirname,
 				extraFileExtensions: ['.json'],

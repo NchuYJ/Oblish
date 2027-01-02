@@ -1,5 +1,5 @@
 import type { DictionaryDevice } from "./dictionaryPaths";
-import { asyncUi } from "./asyncUi";
+import { asyncUi } from "./ui";
 import { App, TFile, Vault } from "obsidian";
 import { renderDictionaryEntry } from "./dictionaryEntryView";
 import { lookupLocal } from "./localDictionary";

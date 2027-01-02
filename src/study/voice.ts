@@ -251,9 +251,6 @@ export async function capture(done: (s: string) => void, failed: (s: string) => 
 		throw e;
 	}
 }
-export interface OnlineVoice {
-	synthesize(text: string, language: string): Promise<string>;
-}
 export class Player {
 	private token = 0;
 	private cancel?: () => void;

@@ -1,3 +1,5 @@
+import { parseTags } from '../tags';
+
 export interface Passage {
 	path: string;
 	line: number;
@@ -7,6 +9,7 @@ export interface Passage {
 }
 export interface Card {
 	id: string;
+	audioIds?: string[];
 	row?: number;
 	plural?: string;
 	language: string;
@@ -144,18 +147,127 @@ export function legacyCards(md: string) {
 	return cards;
 }
 export function readingTable(md: string) {
-	const { lines, first, last } = tableBounds(md);
-	return first < 0 || last <= first ? '' : lines.slice(first, last + 1).join('\n');
+	return wordTables(md).map(table => md.slice(table.from, table.to)).join('\n\n');
 }
 export function insertionOffset(md: string) {
-	const { lines, first, last } = tableBounds(md);
-	if (first < 0 || last <= first) return md.length;
-	let at = 0;
-	for (let i = 0; i < first; i++) at = md.indexOf('\n', at + lines[i]!.length) + 1;
-	return at;
+	const tables = wordTables(md), tail = tables[tables.length - 1];
+	return tail && !md.slice(tail.to).trim() ? tail.from : md.length;
 }
 
-const parts = (line: string) =>
+/** Offsets are only used together with the exact text captured by the save dialog. */
+export interface TablePlacement { snapshot: string; offset: number; create?: boolean; id?: string; name?: string; }
+function nextFence(text: string, fence: string) {
+	const marker = /^(`{3,}|~{3,})/.exec(text)?.[1];
+	if (!marker) return fence;
+	return !fence ? marker : marker[0] === fence[0] && marker.length >= fence.length && text === marker ? '' : fence;
+}
+export function wordTables(md: string, strict = false) {
+	const result: { from: number; to: number; line: number; last: number; label: string; name: string; id?: string; tags: string[] }[] = [];
+	let fence = '', first = -1, from = 0, offset = 0, heading = '', name = '', id: string | undefined;
+	let tags: string[] = [];
+	for (const [line, raw] of md.split('\n').entries()) {
+		const text = raw.trim(), previous = fence;
+		fence = nextFence(text, fence);
+		if (!fence && !previous) {
+			if (/^#{1,6}\s+/.test(text)) {
+				if (first < 0) heading = decode(text.replace(/^#+\s+/, ''));
+				else if (!name) name = decode(text.replace(/^#+\s+/, ''));
+			}
+			if (first >= 0 && !name) name = decode(/^\*\*(.+)\*\*$/.exec(text)?.[1] ?? '');
+			if (first >= 0) id ??= /^%%vl-wordlist:([a-f0-9-]{36})%%$/.exec(text)?.[1];
+			if (first >= 0 && text.startsWith('%%vl-list-tags:')) {
+				try {
+					const marker = /^%%vl-list-tags:(.*?)%%$/.exec(text);
+					if (!marker) throw Error('Incomplete list tags.');
+					tags = parseTags(marker[1]!);
+				}
+				catch { if (strict) throw Error('Check the word list tags in this note.'); }
+			}
+			if (text === start) {
+				if (first >= 0 && strict) throw Error('Check the word table markers before saving.');
+				first = line; from = offset; name = ''; id = undefined; tags = [];
+			} else if (text === end) {
+				if (first < 0 && strict) throw Error('Check the word table markers before saving.');
+				if (first >= 0) result.push({ from, to: offset + raw.length, line: first, last: line,
+					name: name || heading || 'Reading vocabulary', id, tags,
+					label: `${name || heading || 'Reading vocabulary'} · L${first + 1}` });
+				first = -1;
+			}
+		}
+		offset += raw.length + 1;
+	}
+	if (first >= 0 && strict) throw Error('Check the word table markers before saving.');
+	return result;
+}
+
+export function setListTags(text: string, offset: number, tags: string[]) {
+	const table = wordTables(text, true).find(item => item.from === offset);
+	if (!table) throw Error('List changed. Refresh and choose it again.');
+	const eol = text.includes('\r\n') ? '\r\n' : '\n';
+	const body = text.slice(table.from, table.to).replace(/^[ \t]*%%vl-list-tags:[^\r\n]*%%[ \t]*\r?\n/gm, '');
+	const values = parseTags(tags.join(' '));
+	const updated = values.length ? body.replace(/^([^\n]*\n(?:%%vl-wordlist:[a-f0-9-]{36}%%\r?\n)?)/,
+		`$1%%vl-list-tags:${values.map(tag => '#' + tag).join(' ')}%%${eol}`) : body;
+	return text.slice(0, table.from) + updated + text.slice(table.to);
+}
+
+export function emptyWordTable(eol = '\n', name = 'Reading vocabulary') {
+	name = tidy(name) || 'Reading vocabulary';
+	if (name.length > 120) throw Error('Use a word list name up to 120 characters.');
+	return [start, `%%vl-wordlist:${crypto.randomUUID()}%%`, '', '**' + encode(name) + '**', '', header, divider, '', end, ''].join(eol);
+}
+
+/** Change only a list's legacy title, keeping document headings and row contents intact. */
+export function normalizeWordListTitles(md: string): string {
+	for (const table of wordTables(md, true).reverse()) {
+		const text = md.slice(table.from, table.to);
+		let title = false, content = false;
+		const next = text.split('\n').map(raw => {
+			const line = raw.trim();
+			if (line === start || !line || /^%%vl-wordlist:[a-f0-9-]{36}%%$/.test(line) || line.startsWith('%%vl-list-tags:')) return raw;
+			if (!title && !content && /^#{1,6}\s+/.test(line)) {
+				title = true;
+				return '**' + line.replace(/^#+\s+/, '').replace(/\s+#+\s*$/, '') + '**' + (raw.endsWith('\r') ? '\r' : '');
+			}
+			content = true; return raw;
+		}).join('\n');
+		md = md.slice(0, table.from) + next + md.slice(table.to);
+	}
+	return md;
+}
+
+export function placedTable(md: string, placement: TablePlacement, save: (table: string) => string) {
+	if (placement.snapshot !== md) throw Error('The note changed. Reopen Save to word list to choose its position again.');
+	const tables = wordTables(md, true);
+	if (!placement.create) {
+		const table = tables.find(table => table.from === placement.offset && (!placement.id || table.id === placement.id));
+		if (!table) throw Error('The selected word table changed. Reopen Save to word list.');
+		let text = md.slice(table.from, table.to);
+		// Legacy lists get an identity only when selected; copied IDs are repaired on this copy.
+		if (!table.id || tables.filter(other => other.id === table.id).length > 1) {
+			text = text.replace(/^%%vl-wordlist:[a-f0-9-]{36}%%\r?\n/gm, '');
+			text = text.replace(start, start + (md.includes('\r\n') ? '\r\n' : '\n') + `%%vl-wordlist:${crypto.randomUUID()}%%`);
+		}
+		return md.slice(0, table.from) + save(normalizeWordListTitles(text)) + md.slice(table.to);
+	}
+	const at = placement.offset;
+	if (!Number.isInteger(at) || at < 0 || at > md.length || tables.some(table => at > table.from && at < table.to))
+		throw Error('Place the cursor outside an existing word table.');
+	const before = md.slice(0, at), after = md.slice(at), eol = md.includes('\r\n') ? '\r\n' : '\n';
+	// A table cannot render inside a fenced code block or frontmatter.
+	const fence = before.split('\n').reduce((fence, raw) => nextFence(raw.trim(), fence), '');
+	if (fence || (before.match(/%%/g)?.length ?? 0) % 2 || (/^---\r?\n/.test(md) && !/\n(?:---|\.\.\.)\s*\n/.test(before)))
+		throw Error('Place the cursor in Markdown text, outside code blocks and properties.');
+	const leading = before ? eol.repeat(Math.max(0, 2 - (before.match(/(?:\r?\n)*$/)?.[0].match(/\n/g)?.length ?? 0))) : '';
+	const trailing = after ? eol.repeat(Math.max(0, 2 - (after.match(/^(?:\r?\n)*/)?.[0].match(/\n/g)?.length ?? 0))) : eol;
+	return before + leading + save(emptyWordTable(eol, placement.name)).trimEnd() + trailing + after;
+}
+
+export function insertWordTable(md: string, offset: number, name?: string) {
+	return placedTable(md, { snapshot: md, offset, create: true, name }, table => table);
+}
+
+export const parts = (line: string) =>
 	line
 		.trim()
 		.replace(/^\||\|$/g, '')
@@ -200,6 +312,8 @@ function rowCard(raw: string[], row: number): Card {
 	return {
 		row,
 		id,
+		...([...audio.matchAll(/%%vl-audio:([a-f0-9-]{36})%%/g)].length > 1
+			? { audioIds: [...new Set(Array.from(audio.matchAll(/%%vl-audio:([a-f0-9-]{36})%%/g), match => match[1]!))] } : {}),
 		word: decode(word.replace(/\*\*/g, '')),
 		language: /^(?!memo$)[a-z]{2,16}$/i.test(language) ? language.toLowerCase() : 'german',
 		plural: decode(plural),
@@ -219,14 +333,10 @@ export function parseRow(line: string, row: number) {
 }
 function tableBounds(md: string) {
 	const lines = md.split(/\r?\n/);
-	let fenced = false;
-	const markers = lines.map((line) => {
-		if (/^(?:`{3}|~~~)/.test(line.trim())) fenced = !fenced;
-		return fenced ? '' : line.trim();
-	});
-	const first = markers.indexOf(start),
-		last = markers.indexOf(end);
-	return { lines, markers, first, last, fenced };
+	const table = wordTables(md, true)[0];
+	const first = table?.line ?? -1, last = table?.last ?? -1;
+	const fenced = Boolean(lines.reduce((fence, line) => nextFence(line.trim(), fence), ''));
+	return { lines, first, last, fenced };
 }
 function tableRows(md: string) {
 	const bounds = tableBounds(md);
@@ -247,12 +357,18 @@ function tableRows(md: string) {
 		}
 	return { ...bounds, head, rows };
 }
+function allTableRows(md: string) {
+	const lines = md.split(/\r?\n/);
+	const rows = wordTables(md).flatMap(table => tableRows(md.slice(table.from, table.to)).rows
+		.map(card => ({ ...card, row: card.row! + table.line })));
+	return { lines, rows };
+}
 export function parseBook(md: string): Card[] {
 	const cards = md.includes('%%vl-card ') ? legacyCards(md) : [];
-	return md.includes(start) ? cards.concat(tableRows(md).rows.filter((c) => c.word)) : cards;
+	return md.includes(start) ? cards.concat(allTableRows(md).rows.filter((c) => c.word)) : cards;
 }
 export function updateRow(md: string, card: Card, note?: string) {
-	const { lines, rows } = tableRows(md);
+	const { lines, rows } = allTableRows(md);
 	const matches = rows.filter(
 		(c) =>
 			matchesCard(c, card.word, card.language) &&
@@ -297,8 +413,8 @@ function mergeRow(raw: string[], card: Card, book?: string) {
 		)
 			sources.push(sourceText(p));
 	}
-	if (book && !sources.some((s) => s.startsWith(`[[${pathOf(book)}#Reading vocabulary\\|`)))
-		sources.push(`[[${pathOf(book)}#Reading vocabulary\\|Word list]]`);
+	if (book && !sources.some((s) => s.startsWith(`[[${pathOf(book)}\\|`) || s.startsWith(`[[${pathOf(book)}#Reading vocabulary\\|`)))
+		sources.push(`[[${pathOf(book)}\\|Word list]]`);
 	return join([
 		raw[0] || encode(card.word),
 		mergeText(raw[1] ?? '', card.meanings),
@@ -314,18 +430,19 @@ function mergeRow(raw: string[], card: Card, book?: string) {
 function append(md: string, cards: Card[], book?: string): string {
 	if (!cards.length) return md;
 	const eol = md.includes('\r\n') ? '\r\n' : '\n';
-	const { lines, markers, first, last, head, rows, fenced } = tableRows(md);
+	const tables = wordTables(md, true);
+	if (tables.length > 1) {
+		const table = tables[0]!;
+		return md.slice(0, table.from) + append(md.slice(table.from, table.to), cards, book) + md.slice(table.to);
+	}
+	md = normalizeWordListTitles(md);
+	const { lines, first, last, head, rows, fenced } = tableRows(md);
 	if (first < 0 && last < 0) {
 		if (fenced) throw Error('Close the Markdown code block before appending the word table.');
-		const empty = [start, '', '## Reading vocabulary', '', header, divider, '', end, ''].join(eol);
+		const empty = emptyWordTable(eol);
 		return md + (md ? eol + eol : '') + append(empty, cards, book);
 	}
-	if (
-		first < 0 ||
-		last <= first ||
-		markers.lastIndexOf(start) !== first ||
-		markers.lastIndexOf(end) !== last
-	)
+	if (first < 0 || last <= first)
 		throw Error('Check the word table markers before saving.');
 	if (head < 0) {
 		const old = lines.indexOf('| Word | Meaning | Example | Language | Entry |', first);
@@ -348,7 +465,7 @@ function append(md: string, cards: Card[], book?: string): string {
 				'',
 				`%%vl-audio:${id}%%`,
 				'',
-				link === '—' ? '' : link!.replace(/#\^vl-[a-f0-9-]{36}/, '#Reading vocabulary'),
+				link === '—' ? '' : link!.replace(/#\^vl-[a-f0-9-]{36}/, ''),
 				language!,
 				'',
 			]);
@@ -444,11 +561,13 @@ export function addCards(md: string, additions: Addition[]) {
 			)
 		: md;
 }
-export function footer(md: string, book: string | undefined, card: Card | undefined, a: Addition) {
-	return append(md, [newRow(a, card?.id ?? crypto.randomUUID())], book);
+export function footer(md: string, book: string | undefined, card: Pick<Card, 'id'> | undefined, a: Addition, placement?: TablePlacement) {
+	const save = (text: string) => append(text, [newRow(a, card?.id ?? crypto.randomUUID())], book);
+	return placement ? placedTable(md, placement, save) : save(md);
 }
 
 export type BatchEdit =
+	| { action: 'Edit word'; word?: string; meanings?: string[]; notes?: string[]; examples?: string[]; tags?: string[]; plural?: string }
 	| { action: 'Delete' }
 	| { action: 'Add tags' | 'Remove tags'; tags: string[] }
 	| { action: 'Set language'; language: string }
@@ -502,14 +621,14 @@ export function importRows(md: string, cards: Card[], skipExisting: boolean) {
 
 // Edit only the requested cells. Other cells may contain hand-written Markdown and audio IDs.
 export function batchEdit(md: string, selected: ReadonlySet<number>, edit: BatchEdit) {
-	const { lines, rows, markers, first, last, head } = tableRows(md);
+	const { lines, rows } = allTableRows(md);
+	const tables = wordTables(md, true);
 	if (
 		!selected.size ||
-		head < 0 ||
-		markers.lastIndexOf(start) !== first ||
-		markers.lastIndexOf(end) !== last ||
-		last <= head + 1 ||
-		lines.slice(head + 2 + rows.length, last).some((s) => s.trim())
+		!tables.length || tables.some(table => {
+			const { head, last, lines, rows } = tableRows(md.slice(table.from, table.to));
+			return head < 0 || last <= head + 1 || lines.slice(head + 2 + rows.length, last).some(s => s.trim());
+		})
 	)
 		throw Error('Check the table and select rows before editing.');
 	const changes: { before: Card; after?: Card }[] = [];
@@ -517,8 +636,9 @@ export function batchEdit(md: string, selected: ReadonlySet<number>, edit: Batch
 		altered = new Set<string>();
 	let found = 0;
 	for (const card of rows) {
-		const i = card.row!;
-		const oldKey = rowKey(card.word, card.language);
+		const i = card.row;
+		const table = tables.findIndex(table => i > table.line && i < table.last);
+		const oldKey = table + '\0' + rowKey(card.word, card.language);
 		let key = oldKey;
 		if (selected.has(i)) {
 			found++;
@@ -529,6 +649,18 @@ export function batchEdit(md: string, selected: ReadonlySet<number>, edit: Batch
 			const raw = parts(lines[i]!);
 			const original = raw.slice();
 			switch (edit.action) {
+				case 'Edit word': {
+					if (selected.size !== 1) throw Error('Edit one word at a time.');
+					if (edit.word !== undefined) raw[0] = encode(tidy(edit.word));
+					for (const [column, values] of [[1, edit.meanings], [2, edit.examples], [3, edit.notes]] as const) {
+						if (!values) continue;
+						const existing = new Map(split(raw[column] ?? '').map(value => [decode(value), value]));
+						raw[column] = values.map(tidy).filter(Boolean).map(value => existing.get(value) ?? encode(value)).join(' <br> ');
+					}
+					if (edit.tags) raw[5] = edit.tags.map(tag => '#' + tag).join(' ');
+					if (edit.plural !== undefined) raw[8] = encode(edit.plural);
+					break;
+				}
 				case 'Add tags':
 				case 'Remove tags': {
 					const tags =
@@ -566,7 +698,7 @@ export function batchEdit(md: string, selected: ReadonlySet<number>, edit: Batch
 				const next = rowCard(raw, i);
 				if (!next.word || next.word.length > 200 || next.examples.some((e) => e.length > 1000))
 					throw Error('Keep words between 1 and 200 characters and examples within 1,000.');
-				key = rowKey(next.word, next.language);
+				key = table + '\0' + rowKey(next.word, next.language);
 				if (key !== oldKey) altered.add(key);
 				changes.push({ before: card, after: next });
 				lines[i] = join(raw);

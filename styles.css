@@ -1,4 +1,7 @@
 /* Theme colors and controls are scoped to VocabLab surfaces. */
+.vocablab-vault-results > details { margin-block: 8px; overflow-wrap: anywhere; }
+.vocablab-vault-results > details > div { max-height: 35vh; overflow: auto; }
+.vocablab-vault-results .vocablab-vault-controls { flex-wrap: wrap; }
 :where(.youglish-view, .youglish-settings, .vl-study, .vl-dialog, .vl-manager, .vl-pop, .vl-word-table) {
   --vl-edge: var(--background-modifier-border);
   --vl-radius: calc(var(--radius-m, 8px) + 3px);
@@ -8,8 +11,8 @@
 :where(.youglish-view, .vl-page, .vl-dialog, .vl-manager, .vl-pop, .vl-word-table, .youglish-settings) button:not(.clickable-icon) {
   max-inline-size: 100%; min-inline-size: 0; gap: 6px;
   font-size: var(--font-ui-small); font-weight: 500; line-height: 1.35;
-  white-space: normal; overflow-wrap: anywhere; height: auto; min-height: var(--input-height);
-  padding: 6px 11px; border-radius: var(--radius-s, 6px);
+  white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 28px;
+  padding: 4px 9px; border-radius: var(--radius-s, 6px);
 }
 :is(.youglish-view, .vl-page, .vl-dialog, .vl-manager, .vl-pop, .vl-word-table, .youglish-settings)
   :is(button, input, select, textarea, summary):focus-visible {
@@ -63,22 +66,66 @@
 .vl-dialog .vl-word-forms { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:0 12px; }
 .vl-dialog .vl-word-forms .vl-field {margin-block:4px;}
 .vl-dialog > small {margin:4px 0 12px;}
-.vl-dialog, .vl-manager {font-size:var(--font-ui-medium); overflow-wrap:anywhere;}
+.vl-dialog, .vl-manager {font-family:var(--font-interface); font-size:var(--font-ui-small); line-height:1.4; overflow-wrap:anywhere;}
+.vl-dialog :is(button,input,select,textarea), .vl-manager :is(button,input,select,textarea) {font-family:var(--font-interface);}
+.vl-dialog :is(p, .setting-item-description, [role="status"]) {font-size:var(--font-ui-small);}
+.vl-dialog .youglish-dictionary-actions {display:flex;flex-wrap:wrap;gap:6px;margin-block:8px;}
+.vl-dialog .youglish-dictionary-actions input {flex:1 1 12em;}
 .vl-dialog p, .vl-manager p {line-height:1.55;}
 
 .view-content.youglish-view {
-  padding: var(--youglish-view-padding, 8px);
+  padding: 0;
   container-type:inline-size;
+  background: var(--background-primary);
+  font-size: 12px;
+}
+.youglish-view button:not(.clickable-icon) {
+  min-height: 26px; padding: 3px 8px; border: 1px solid var(--vl-edge);
+  border-radius: 6px; background: transparent; box-shadow: none;
+  color: var(--text-muted); font-size: 11px;
+}
+.youglish-view button:enabled:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.youglish-view button:disabled { opacity: .5; }
+.youglish-view .vl-lookup-nav {
+  position: sticky; top: 0; z-index: 6; display: flex; align-items: center; flex-wrap: wrap;
+  gap: 4px; padding: 8px var(--youglish-view-padding, 8px);
+  background: var(--background-primary); border-bottom: 1px solid var(--vl-edge);
+}
+.vl-lookup-nav button[aria-pressed="true"]:not(.clickable-icon) {
+  color: var(--text-accent); border-color: var(--text-accent); background: var(--vl-tint);
+}
+.vl-lookup-nav select.vl-lookup-language {
+  margin-inline-start: auto; max-width: 10em; height: 27px; font-size: var(--font-ui-smaller);
+}
+.youglish-view > :is(.vl-lookup-panel, .vl-lists-panel)[hidden] { display: none; }
+.youglish-view .vl-lists-panel {
+  padding: 0 var(--youglish-view-padding, 8px) 12px; min-width: 0;
+  font-size: var(--font-ui-small);
+}
+.vl-lists-panel.vl-manager .vl-source-box { padding: 8px; }
+.vl-lists-panel.vl-manager .vl-path-bar { margin: 8px 0; padding-bottom: 8px; }
+.vl-lists-panel.vl-manager :is(.vl-file-actions, .vl-batch-actions) button { flex: 0 1 auto; }
+.vl-lists-panel.vl-manager :is(.vl-row, .vl-field) { margin-block: 6px; gap: 5px; }
+.vl-lists-panel.vl-manager button.mod-cta { color: var(--text-on-accent); background: var(--interactive-accent); }
+.vl-lists-panel.vl-manager select { text-overflow: ellipsis; }
+@media (pointer: coarse) {
+  .vl-lookup-nav select.vl-lookup-language { height: 38px; }
+}
+.vocablab-lookup-results > :is(p, .vocablab-result-heading) {
+  padding-inline: var(--youglish-view-padding, 8px);
 }
 
 /* Reading view only. The underlying Markdown keeps all nine columns. */
 table.vl-word-table {
-  display: block; width: 100%; max-width: 100%; min-width: 0; container-type: inline-size;
-  --vl-columns: minmax(0, 1.15fr) minmax(0, 2fr) minmax(0, 1.5fr) minmax(106px, 1fr);
-  --vl-border: var(--background-modifier-border);
-  text-align: start; font-size: .92em; border: 0; background: var(--background-primary);
+  display:block; container-type:inline-size; box-sizing:border-box;
+  width:var(--vl-table-width,100%); max-width:100%; min-width:0;
+  margin-inline:0 auto; border:0; background:var(--background-primary);
+  --vl-border:var(--background-modifier-border);
+  font-size:var(--vl-table-font-size,92%);
 }
-.vl-word-table :is(thead,tbody) { display:block; }
+table.vl-word-table[data-vl-position="center"] {margin-inline:auto;}
+table.vl-word-table[data-vl-position="end"] {margin-inline:auto 0;}
+.vl-word-table :is(thead,tbody) {display:block; width:100%;}
 .vl-word-table > caption.vl-table-actions { display:flex; align-items:center; flex-wrap:wrap; padding:3px 2px 10px; gap:8px; }
 .vl-word-table .vl-count {margin-inline-end:auto;}
 .vl-count, .vl-save-target { font-size:var(--font-ui-small); color:var(--text-muted); }
@@ -93,50 +140,62 @@ table.vl-word-table {
 .vl-word-table td .vl-play::before { content:'▶'; color:var(--text-accent); font-size:.78em; margin-inline-end:4px; }
 .vl-word-table td:nth-child(5) .vl-table-actions { max-height:100px; overflow-y:auto; padding:2px; }
 .vl-word-table .vl-expanded td:nth-child(5) .vl-table-actions { max-height:none; }
-.oblish-result-heading:has(+ div details[open] .vl-result-save) .vl-save-fallback { display:none; }
+.vocablab-result-heading:has(+ div details[open] .vl-result-save) .vl-save-fallback { display:none; }
 .vl-word-table tr :is(td,th) {
-  display:block; width:auto; max-width:none; min-width:0; overflow-wrap:anywhere;
-  border:0; text-align:start; white-space:normal; background:transparent; padding:10px 12px; line-height:1.5;
+  display:block; box-sizing:border-box; width:auto; max-width:none; min-width:0;
+  overflow-wrap:anywhere; border:0; text-align:var(--vl-table-align,start); white-space:normal;
+  background:transparent; padding:10px 12px; line-height:1.5; font-size:inherit;
 }
-.vl-word-table tr th { color:var(--text-muted); font-size:var(--font-ui-small); font-weight:600; padding-block:7px; }
-.vl-word-table tr td:first-child { font-weight:600; }
-.vl-word-table tr :is(td,th):nth-child(4) { grid-column:3; grid-row:1; }
-.vl-word-table tr :is(td,th):nth-child(5) { grid-column:4; grid-row:1; }
-.vl-word-table tr :is(th,td):is(:nth-child(3),:nth-child(n+6)) { display:none; }
-.vl-word-table tr.vl-expanded td:is(:nth-child(3),:nth-child(n+6)):not(.vl-empty) {
-  display:grid; grid-column:1 / -1; grid-template-columns:6em minmax(0,1fr); gap:8px;
-  border-top:1px solid var(--vl-border); padding-block:7px;
+.vl-word-table tr th {color:var(--text-muted); font-weight:600; padding-block:7px; font-size:.92em;}
+.vl-word-table tr td:first-child {font-weight:600;}
+.vl-word-table tr .vl-column-hidden {display:none;}
+.vl-word-table tr .vl-column-reserved {visibility:hidden;}
+.vl-word-table tr:not(.vl-expanded) .vl-cell-content {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--vl-preview-lines,3); overflow:hidden;
 }
-.vl-word-table td[data-vl-label]:is(:nth-child(3),:nth-child(n+6))::before,
-.vl-word-table .vl-empty:nth-child(2)::after { content:attr(data-vl-label); font-size:var(--font-ui-small); color:var(--text-muted); font-weight:500; }
-.vl-word-table .vl-empty:nth-child(2)::after { content:'—'; }
-.vl-word-table tr:not(.vl-expanded) .vl-cell-content { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
-.vl-word-table div.vl-table-actions, .vl-pop-media, .vl-pop-footer, .vl-tags { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-.vl-word-table td:nth-child(4):not(.vl-empty) .vl-table-actions { margin-block-start:6px; }
-.vl-word-table td button, .vl-pop button { height:auto; min-height:26px; padding:5px 8px; border-radius:6px; font-size:var(--font-ui-small); white-space:normal; overflow-wrap:anywhere; }
-.vl-word-table td .vl-expand, .vl-word-table td:nth-child(4) button {
-  display:block; background:transparent; box-shadow:none; color:var(--text-accent); padding-inline:0; font-weight:500;
+.vl-word-table[data-vl-wrap="nowrap"] tr .vl-cell-content {display:block; white-space:nowrap; overflow-x:auto; scrollbar-width:thin;}
+.vl-word-table[data-vl-wrap="nowrap"] tr:not(.vl-expanded) .vl-cell-content {overflow:hidden; text-overflow:ellipsis;}
+.vl-word-table[data-vl-wrap="nowrap"] .vl-cell-content br {display:none;}
+.vl-word-table div.vl-table-actions, .vl-pop-media, .vl-word-table .vl-recording-group {
+  display:flex; align-items:center; flex-wrap:wrap; gap:5px; justify-content:var(--vl-table-align,start);
 }
-.vl-word-table td .vl-expand::before { content:'▸ '; }
-.vl-word-table .vl-expanded .vl-expand::before { content:'▾ '; }
-.vl-word-table td button:hover, .vl-pop button:hover { background:var(--background-modifier-hover); }
-@container (max-width: 540px) {
+.vl-word-table .vl-word-row:not(.vl-expanded) .vl-edit-actions {display:none;}
+.vl-word-table td:nth-child(4):not(.vl-empty) .vl-table-actions {margin-block-start:6px;}
+.vl-word-table td button, .vl-pop button {height:auto; min-height:26px; padding:4px 7px; border-radius:6px; font-size:var(--font-ui-small); white-space:normal; overflow-wrap:anywhere;}
+.vl-word-table td .vl-expand, .vl-word-table .vl-edit-actions button, .vl-word-table td:nth-child(4) button {
+  background:transparent; box-shadow:none; color:var(--text-accent); padding-inline:0; font-weight:500;
+}
+.vl-word-table td .vl-expand::before {content:'\25B8 ';}
+.vl-word-table .vl-expanded .vl-expand::before {content:'\25BE ';}
+.vl-word-table td button:hover, .vl-pop button:hover {background:var(--background-modifier-hover);}
+.vl-word-table .vl-word-row td.vl-note-editor {
+  grid-column:1/-1; text-align:start; background:var(--vl-soft); padding:8px 12px; font-family:var(--font-interface);
+}
+.vl-note-editor .vl-field {margin:5px 0;}
+.vl-note-editor :is(summary,input,textarea) {font:var(--font-ui-small)/1.45 var(--font-interface);}
+.vl-note-editor .vl-row {display:flex; gap:6px; margin-block:6px; flex-wrap:wrap;}
+@container (max-width:600px) {
   .vl-word-table thead {display:none;}
-  .vl-word-table tbody {display:grid;gap:10px;}
-  .vl-word-table tbody tr.vl-word-row { grid-template-columns:minmax(0,1fr); border:1px solid var(--vl-border); border-radius:10px; padding:6px 0; }
-  .vl-word-table .vl-word-row td:nth-child(n) { grid-column:1; grid-row:auto; padding:5px 12px; }
-  .vl-word-table .vl-word-row td:first-child {display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:1.1em;}
-  .vl-word-table .vl-word-row td:nth-child(4) { border-top:1px solid var(--vl-border); }
-  .vl-word-table .vl-word-row td:nth-child(4):not(.vl-empty)::before { content:'My notes'; color:var(--text-muted); font-size:var(--font-ui-small); }
-  .vl-word-table .vl-word-row td:nth-child(3) {order:1;}
-  .vl-word-table .vl-word-row td:nth-child(n+6) {order:2;}
+  .vl-word-table tbody {display:grid; grid-template-columns:minmax(0,1fr); gap:10px;}
+  .vl-word-table tbody tr.vl-word-row {grid-template-columns:minmax(0,1fr); border:1px solid var(--vl-border); border-radius:10px; padding:6px 0;}
+  .vl-word-table tr .vl-column-reserved, .vl-word-table tr td.vl-empty:not(:has(button)) {display:none;}
+  .vl-word-table .vl-word-row td[data-vl-label]:not(:first-child)::before {
+    display:block; content:attr(data-vl-label); color:var(--text-muted); font-size:.9em; font-weight:500;
+  }
 }
 @container (max-width: 410px) {
   .vl-word-table .vl-count {flex-basis:100%;text-align:start;}
-  .vl-word-table .vl-table-actions > button:not(.vl-expand) {flex:1 1 auto;}
-  .vl-word-table caption.vl-table-actions > button:not(.vl-expand) {flex:1 1 0; align-self:stretch; padding-inline:5px;}
+  .vl-word-table .vl-table-actions > button:not(.vl-expand) {flex:0 1 auto; padding-inline:5px;}
   .vl-word-table caption .vl-icon {display:none;}
 }
+.vl-word-table[data-vl-density="compact"] tr :is(td,th) { padding:3px 7px; line-height:1.35; }
+.vl-word-table[data-vl-density="compact"] .vl-word-row { border-radius:0; }
+.vl-word-table[data-vl-density="compact"] :is(p,ul,ol) { margin-block:0; }
+.vl-word-table[data-vl-density="compact"] td button { min-height:20px; padding-block:1px; }
+.vl-word-table[data-vl-density="compact"] > caption.vl-table-actions { padding-bottom:4px; gap:4px; }
+.vl-word-table[data-vl-density="compact"] td:nth-child(4) .vl-table-actions { margin-block-start:2px; }
+.vl-word-table[data-vl-density="compact"] tbody { gap:3px; }
+.vl-manager[data-vl-density="compact"] .vl-manager-scroll :is(td,th) { padding:4px 7px; line-height:1.35; }
 .vl-term {
   text-decoration: underline dotted var(--interactive-accent);
   text-underline-offset: .24em;
@@ -163,95 +222,98 @@ table.vl-word-table {
 .vl-pop-content > :not(:empty) {margin:13px 0;}
 .vl-pop-section h4 {font-size:var(--font-ui-smaller); color:var(--text-muted); text-transform:uppercase; letter-spacing:.07em; font-weight:600; margin:0 0 4px;}
 .vl-pop-section p {margin:4px 0; line-height:1.55; white-space:pre-line;}
-.vl-pop .vl-lang,.vl-tags span {color:var(--text-accent); background:color-mix(in srgb,var(--interactive-accent) 10%,transparent); font-size:var(--font-ui-small); padding:2px 8px; border-radius:10px;}
+.vl-pop .vl-lang {color:var(--text-accent); background:color-mix(in srgb,var(--interactive-accent) 10%,transparent); font-size:var(--font-ui-small); padding:2px 8px; border-radius:10px;}
 .vl-pop .vl-lang {text-transform:capitalize;}
-.vl-pop .vl-thought {background:var(--background-secondary); border-radius:8px; padding:10px 12px;}
+.vl-pop .vl-notes {background:var(--background-secondary); border-radius:8px; padding:10px 12px;}
 .vl-pop .vl-example {border-inline-start:3px solid var(--interactive-accent);padding-inline-start:10px;}
 .vl-pop summary {cursor:pointer;color:var(--text-accent);font-size:var(--font-ui-small);}
 .vl-pop details button {max-width:100%;margin-top:6px;}
-.vl-pop .vl-pop-footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 14px; border-top:1px solid var(--vl-edge); background:var(--vl-soft);}
-.vl-pop-footer button:last-child:nth-child(odd) {grid-column:1/-1;}
+
 .vl-pop-media button:not(.clickable-icon) {background:var(--vl-tint);color:var(--text-accent);box-shadow:none;}
+.vl-pop {
+  width:min(var(--vl-pop-width,360px),calc(100vw - 20px));
+  font-size:var(--vl-pop-fontSize,14px); border-radius:var(--vl-pop-radius,8px);
+  background:var(--vl-pop-background,var(--background-primary));
+}
+.vl-pop :is(.vl-pop-header,.vl-pop-content) {padding:var(--vl-pop-padding,10px);}
+.vl-pop .vl-pop-title strong {font-size:1em;}
+.vl-pop .vl-pop-section h4 {font-size:.85em;}
+.vl-pop .vl-pop-content > :not(:empty) {margin:0 0 8px;}
+.vl-pop .vl-pop-media:empty {display:none;}
+.vl-pop button:not(.vl-pop-close) {font-size:inherit;}
+.vocablab-settings-section .setting-item[hidden] {display:none;}
+.vl-column-preferences {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px;}
+.vl-column-preferences .setting-item {padding-block:5px;}
+
 .vl-field {display:grid;gap:6px;margin:12px 0;font-size:var(--font-ui-small);color:var(--text-muted);min-width:0;}
 .vl-field > span {font-weight:500;color:var(--text-normal);}
 .vl-field input,.vl-field textarea,.vl-location {width:100%;min-width:0;color:var(--text-normal)}
 .vl-field textarea {min-height:64px;resize:vertical;line-height:1.5;}
 
-.oblish-lookup-header {
+.vocablab-lookup-header {
   display: grid;
   gap: 8px;
-  padding: 3px 2px 12px;
+  padding: 8px var(--youglish-view-padding, 8px);
+  background: var(--background-primary);
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.oblish-lookup-form {
+.vocablab-lookup-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
 }
 
-.oblish-lookup-form > input {
+.vocablab-lookup-form > input {
   min-inline-size: 0;
   inline-size: 100%;
-  height: 36px;
-  font-size: var(--font-ui-medium);
+  height: 32px;
+  font-size: var(--font-ui-small);
 }
-.oblish-lookup-form > button { min-height:36px; }
-.oblish-lookup-tools .oblish-lookup-buttons {gap:2px;}
-.oblish-lookup-tools .oblish-lookup-buttons button {
+.youglish-view .vocablab-lookup-form > button { min-height:32px; }
+.vocablab-lookup-tools .vocablab-lookup-buttons {gap:2px;}
+.vocablab-lookup-tools .vocablab-lookup-buttons button {
   color:var(--text-muted); box-shadow:none; background:transparent; padding-inline:8px;
 }
-.oblish-lookup-tools .oblish-lookup-buttons button:enabled:hover {
+.vocablab-lookup-tools .vocablab-lookup-buttons button:enabled:hover {
   color:var(--text-normal); background:var(--background-modifier-hover);
 }
-.oblish-lookup-tools .oblish-lookup-buttons + .oblish-lookup-buttons button {font-size:16px;min-width:30px;}
-@container (max-width:395px) {
-  .oblish-lookup-tools .oblish-lookup-buttons:first-child {flex:1 0 100%;}
-  .oblish-lookup-tools .oblish-lookup-buttons:first-child button {flex:1;}
-  .oblish-lookup-tools .oblish-lookup-buttons button {background:var(--vl-soft);}
-}
+.vocablab-lookup-tools .vocablab-lookup-buttons + .vocablab-lookup-buttons button {font-size:16px;min-width:30px;}
+.vocablab-lookup-tools { justify-content: space-between; }
 
-.oblish-lookup-tools,
-.oblish-lookup-buttons,
-.oblish-settings-nav {
+.vocablab-lookup-tools,
+.vocablab-lookup-buttons,
+.vocablab-settings-nav {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.oblish-lookup-tools button,
-.oblish-lookup-form button {
+.vocablab-lookup-tools button,
+.vocablab-lookup-form button {
   min-block-size: 32px;
 }
 
-.oblish-lookup-language {
-  margin-inline-start: auto;
+.vocablab-result-heading > span {
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
-.oblish-lookup-language,
-.oblish-result-heading > span {
-  color: var(--text-accent);
-  background:var(--vl-tint);
-  padding:3px 9px;
-  border-radius:20px;
-  font-size: var(--font-ui-small);
-}
-
-.oblish-result-heading {
+.vocablab-result-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
-  margin-block: 16px 10px;
+  margin-block: 12px;
 }
-.oblish-result-heading .vl-save-fallback {margin:0 0 0 auto;}
+.vocablab-result-heading .vl-save-fallback {margin:0 0 0 auto;}
 
-.oblish-result-heading > h2 {
+.vocablab-result-heading > h2 {
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 1.4em;
+  font-size: 16px;
 }
 
 .youglish-view .youglish-player-frame {
@@ -308,8 +370,6 @@ table.vl-word-table {
   border-end-start-radius: 0;
   border-end-end-radius: 0;
 }
-.youglish-view .youglish-dictionary-result[open] > summary { background:var(--vl-soft); }
-.youglish-view .youglish-dictionary-result > summary {overflow-wrap:anywhere; font-size:var(--font-ui-medium);}
 
 .youglish-dictionary-result[open] > summary::before {
   transform: rotate(45deg);
@@ -324,6 +384,26 @@ table.vl-word-table {
   outline-offset: -2px;
 }
 
+/* Sidebar sections follow Smart Media Notes' compact library layout. */
+.youglish-view :is(.youglish-dictionary-result, .vocablab-lookup-history) {
+  margin: 0; padding: 10px var(--youglish-view-padding, 8px);
+  border: 0; border-bottom: 1px solid var(--vl-edge); border-radius: 0;
+  background: var(--background-primary);
+}
+.youglish-view :is(.youglish-dictionary-result, .vocablab-lookup-history) > summary {
+  display:flex; align-items:center; gap:6px; min-height:28px;
+  margin:0; padding:2px 0; border:0; border-radius:0; list-style:none;
+  color:var(--text-normal); background:transparent; font-size:12px; font-weight:600;
+  cursor:pointer; overflow-wrap:anywhere;
+}
+.youglish-view :is(.youglish-dictionary-result, .vocablab-lookup-history) > summary::-webkit-details-marker {display:none;}
+.youglish-view :is(.youglish-dictionary-result, .vocablab-lookup-history) > summary::before {
+  content:'›'; flex:none; width:auto; height:auto; margin:0; border:0;
+  color:var(--text-faint); transform:rotate(0); transition:transform .15s;
+}
+.youglish-view :is(.youglish-dictionary-result, .vocablab-lookup-history)[open] > summary::before {transform:rotate(90deg);}
+.youglish-view :is(.youglish-dictionary-result, .vocablab-lookup-history)[open] > summary {margin-bottom:8px;}
+
 .youglish-dictionary-entry {
   display: block;
   width: 100%;
@@ -333,30 +413,30 @@ table.vl-word-table {
   background: #fff;
 }
 
-.youglish-settings {
+:is(.youglish-settings, .vl-dialog) {
   --youglish-settings-font-size: var(--font-ui-small);
 }
 
-.youglish-settings :is(.setting-item-name, .setting-item-description, table, input, select, button) {
+:is(.youglish-settings, .vl-dialog) :is(.setting-item-name, .setting-item-description, table, input, select, button) {
   font-size: var(--youglish-settings-font-size);
   line-height: 1.4;
 }
 
-.oblish-settings-nav, .vl-tabs {
+.vocablab-settings-nav, .vl-tabs {
   display:flex; gap:3px; padding:4px; border-radius:var(--vl-radius); background:var(--background-secondary);
 }
-.oblish-settings-nav {margin-block-end:16px;}
-:is(.oblish-settings-nav, .vl-tabs) button:not(.clickable-icon) {
-  background:transparent; box-shadow:none; color:var(--text-muted); padding:6px 10px;
+.vocablab-settings-nav {margin-block-end:16px;}
+:is(.vocablab-settings-nav, .vl-tabs) button:not(.clickable-icon) {
+  background:transparent; box-shadow:none; color:var(--text-muted); padding:4px 8px;
 }
-:is(.oblish-settings-nav, .vl-tabs) button:not(.clickable-icon):hover {
+:is(.vocablab-settings-nav, .vl-tabs) button:not(.clickable-icon):hover {
   background:var(--background-modifier-hover); color:var(--text-normal);
 }
-:is(.oblish-settings-nav, .vl-tabs) button[aria-current]:not(.clickable-icon) {
+:is(.vocablab-settings-nav, .vl-tabs) button[aria-current]:not(.clickable-icon) {
   background:var(--background-primary); color:var(--text-accent); box-shadow:var(--input-shadow); font-weight:600;
 }
 
-.oblish-settings-section {
+.vocablab-settings-section {
   padding: 0 16px 8px;
   margin-block-end: 16px;
   border: 1px solid var(--vl-edge);
@@ -365,7 +445,7 @@ table.vl-word-table {
   overflow-wrap:anywhere;
 }
 
-.oblish-settings-section > .setting-item-heading {
+.vocablab-settings-section > .setting-item-heading {
   margin: 0 -16px 4px;
   padding: 12px 16px;
   background:var(--vl-soft);
@@ -374,22 +454,22 @@ table.vl-word-table {
   font-size: var(--font-ui-medium, 1.1em);
   font-weight: var(--font-semibold);
 }
-.youglish-settings .setting-item-heading .setting-item-name {font-size:var(--font-ui-medium);font-weight:600;}
-.youglish-settings .setting-item-info {min-width:0;}
-.youglish-settings .setting-item-description {line-height:1.5;}
-.youglish-settings :is(input, select) {min-width:0;max-width:100%;}
+:is(.youglish-settings, .vl-dialog) .setting-item-heading .setting-item-name {font-size:var(--font-ui-medium);font-weight:600;}
+:is(.youglish-settings, .vl-dialog) .setting-item-info {min-width:0;}
+:is(.youglish-settings, .vl-dialog) .setting-item-description {line-height:1.5;}
+:is(.youglish-settings, .vl-dialog) :is(input, select) {min-width:0;max-width:100%;}
 
-.oblish-settings-section .setting-item {
+.vocablab-settings-section .setting-item {
   flex-wrap: wrap;
   gap: 8px 12px;
 }
 
-.oblish-settings-section .setting-item-control {
+.vocablab-settings-section .setting-item-control {
   flex-wrap: wrap;
   max-inline-size: 100%;
 }
 
-.oblish-settings-section .setting-item-control :is(select, input) {
+.vocablab-settings-section .setting-item-control :is(select, input) {
   max-inline-size: 100%;
 }
 
@@ -467,53 +547,53 @@ table.vl-word-table {
   .vl-source-order button {width:36px;}
 }
 
-.oblish-lookup-history {
+.vocablab-lookup-history {
   margin-block: 12px;
   padding: 8px 10px;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
 }
 
-.oblish-lookup-history > summary {
+.vocablab-lookup-history > summary {
   cursor: pointer;
   font-weight: var(--font-semibold);
 }
 
-.oblish-history-filters > input,
-.oblish-history-controls > input {
+.vocablab-history-filters > input,
+.vocablab-history-controls > input {
   flex: 1 1 10rem;
   min-inline-size: 0;
 }
 
-.oblish-history-controls {
+.vocablab-history-controls {
   align-items: center;
 }
 
-.oblish-history-count {
+.vocablab-history-count {
   margin-block: 0.4em;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
 
-.oblish-lookup-history-list {
+.vocablab-lookup-history-list {
   list-style: none;
   box-sizing: border-box;
   padding: 0;
   margin-block: 0.4em;
-  block-size: var(--oblish-history-height, 30vh);
+  block-size: var(--vocablab-history-height, 30vh);
   overflow-x: hidden;
   overflow-y: scroll;
   scrollbar-gutter: stable;
 }
 
-.oblish-lookup-history-list > li {
+.vocablab-lookup-history-list > li {
   display: flex;
   align-items: center;
   gap: var(--size-4-2, 8px);
   margin-block: 0.25em;
 }
 
-.oblish-lookup-history-list .oblish-history-query {
+.vocablab-lookup-history-list .vocablab-history-query {
   flex: 1 1 auto;
   min-inline-size: 0;
   block-size: auto;
@@ -525,25 +605,25 @@ table.vl-word-table {
 .youglish-note-entry {
   display: block;
   box-sizing: border-box;
-  inline-size: var(--oblish-note-width, 65%);
+  inline-size: var(--vocablab-note-width, 65%);
   max-inline-size: 100%;
   margin-block: 0.2em;
-  padding-inline: var(--oblish-note-padding, 8px);
+  padding-inline: var(--vocablab-note-padding, 8px);
   font-family: var(--font-text, inherit);
-  font-size: calc(var(--font-text-size, 1em) * var(--oblish-note-font-scale, 1));
+  font-size: calc(var(--font-text-size, 1em) * var(--vocablab-note-font-scale, 1));
   line-height: var(--line-height-normal, 1.5);
 }
 
 .youglish-note-entry > summary {
   min-height: 0;
-  margin-inline: calc(-1 * var(--oblish-note-padding, 8px));
-  padding: calc(var(--oblish-note-padding, 8px) * 0.3) var(--oblish-note-padding, 8px);
+  margin-inline: calc(-1 * var(--vocablab-note-padding, 8px));
+  padding: calc(var(--vocablab-note-padding, 8px) * 0.3) var(--vocablab-note-padding, 8px);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .youglish-note-entry[open] {
-  padding-bottom: var(--oblish-note-padding, 8px);
+  padding-bottom: var(--vocablab-note-padding, 8px);
 }
 
 .youglish-note-entry[open] > summary {
@@ -552,7 +632,7 @@ table.vl-word-table {
 
 .youglish-note-entry-content > .youglish-dictionary-entry {
   min-height: 2em;
-  max-height: var(--oblish-note-height, 420px);
+  max-height: var(--vocablab-note-height, 420px);
   box-sizing: border-box;
 }
 
@@ -593,7 +673,7 @@ table.vl-word-table {
 .youglish-dictation-answer {
   color: var(--text-muted);
 }
-.oblish-ebook-controls {
+.vocablab-vault-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -601,12 +681,12 @@ table.vl-word-table {
   margin-block: var(--size-4-2);
 }
 
-.oblish-ebook-controls select {
+.vocablab-vault-controls select {
   min-width: 0;
   max-width: 100%;
 }
 
-.oblish-ebook-matches {
+.vocablab-vault-matches {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -614,22 +694,22 @@ table.vl-word-table {
   overflow: auto;
 }
 
-.oblish-ebook-matches > li {
+.vocablab-vault-matches > li {
   border-top: 1px solid var(--background-modifier-border);
   padding-block: var(--size-4-2);
 }
 
-.oblish-ebook-matches p {
+.vocablab-vault-matches p {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.oblish-ebook-matches small {
+.vocablab-vault-matches small {
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
 
-.oblish-ebook-matches mark {
+.vocablab-vault-matches mark {
   background: var(--text-highlight-bg);
   color: var(--text-normal);
 }
@@ -787,13 +867,46 @@ table.vl-word-table {
 .vl-study .vl-panel:not(.vl-has-german) .vl-german-only,
 .vl-study .vl-prompt-language button[hidden] {display:none}
 
-.modal.vl-list-modal { width:min(94vw,1080px); max-width:94vw; }
-.modal.vl-edit-modal { width:min(94vw,780px); max-width:94vw; }
 .vl-manager {container-type:inline-size;}
+.youglish-view :is(.vl-manager, .vl-lookup-nav) button:not(.clickable-icon), .vl-dialog button:not(.clickable-icon) {
+  min-height:28px; height:auto; padding:4px 9px; font-size:var(--font-ui-small); line-height:1.35;
+}
+.vl-manager .vl-inline-panel {margin-block:8px; padding:8px; background:var(--vl-soft); border-radius:var(--radius-s,6px);}
+.vl-manager .vl-panel-heading {justify-content:space-between;}
+.vl-manager .vl-inline-panel .vl-option select {flex:1 1 100%; min-width:0; max-width:100%;}
+.vl-manager .vl-list-choice :is(select,small) {order:1; flex-basis:100%;}
+.vl-manager .vl-list-choice > span {font-weight:500;}
+.vl-manager .vl-path-bar > details {color:var(--text-muted);}
+.vl-manager .vl-word-rows {font-size:var(--vl-table-font-size,92%);}
+.vl-manager .vl-word-row {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:8px;
+  padding-block:10px; border-top:1px solid var(--vl-edge);
+}
+.vl-manager[data-vl-density="compact"] .vl-word-row {padding-block:5px;}
+.vl-manager .vl-word-row > label {min-height:26px; align-self:start;}
+.vl-manager .vl-word-row > details {min-width:0;}
+.vl-manager .vl-word-row > label span:empty {display:none;}
+.vl-manager .vl-word-row summary {line-height:1.45; padding-block:4px; overflow-wrap:anywhere;}
+.vl-manager .vl-word-row summary strong {font-weight:var(--font-semibold,600);}
+.vl-manager .vl-row-language {margin-inline-start:7px; color:var(--text-muted); text-transform:capitalize;}
+.vl-manager .vl-row-preview {display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted);}
+.vl-manager details[open] > summary .vl-row-preview {white-space:normal; overflow-wrap:anywhere;}
+.youglish-view:has(.vl-lists-panel:not([hidden])) {scrollbar-gutter:stable;}
+.vl-manager .vl-row-field {margin-block:6px; white-space:pre-wrap; overflow-wrap:anywhere;}
+.vl-manager .vl-word-row .vl-inline-panel:not([hidden]) ~ .vl-row-field {display:none;}
+.vl-manager .vl-row-field small {font-size:inherit; font-weight:500;}
+.vl-manager .vl-row-audio:not(:empty) {padding:7px; background:var(--vl-soft); border-radius:var(--radius-s,6px);}
+.vl-manager .vl-row-audio .vl-list-item strong {flex-basis:100%;}
+.vl-manager .vl-word-row:has(input[type="checkbox"]:checked) {background:var(--vl-tint);}
+
 .vl-manager .vl-path-bar {margin:2px 0 14px; padding:2px 2px 14px; border-bottom:1px solid var(--vl-edge);}
 .vl-manager .vl-file-actions, .vl-manager .vl-batch-actions {margin:0; gap:6px; max-width:100%;}
 .vl-manager .vl-list-path {flex:1 1 220px;}
 .vl-manager .vl-filters select {max-width:27%;text-overflow:ellipsis;}
+.vl-manager .vl-location-filters {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr)); gap:6px;}
+.vl-manager .vl-location-filters select,.vl-manager .vl-location {width:100%; min-width:0; max-width:100%; text-overflow:ellipsis;}
+.vl-manager :is(.vl-entry-origin,.vl-list-tags) {display:block; color:var(--text-muted); overflow-wrap:anywhere; margin-top:2px;}
+.vl-manager .vl-word-row .vl-entry-origin {font-size:0.95em; font-weight:normal;}
 .vl-manager .vl-selection {gap:6px; min-height:var(--input-height);}
 .vl-manager .vl-selection small {margin-inline-end:auto; font-variant-numeric:tabular-nums;}
 .vl-manager .vl-pages {justify-content:center; gap:14px; font-size:var(--font-ui-small);}
@@ -812,27 +925,14 @@ table.vl-word-table {
 .vl-manager :is(td, th) {padding:11px 10px; text-align:start; vertical-align:top; overflow-wrap:anywhere; min-width:5em; line-height:1.45;}
 .vl-manager tr:not(:last-child) td, .vl-manager th {border-bottom:1px solid var(--vl-edge);}
 .vl-manager th {font-weight:600; color:var(--text-muted); overflow-wrap:normal;}
-.vl-manager .vl-list-panel :is(td,th):first-child {min-width:3em; width:3em; text-align:center;}
-.vl-manager .vl-list-panel td:nth-child(2) {width:16%;}
-.vl-manager .vl-list-panel td:nth-child(3) {text-transform:capitalize; color:var(--text-muted); min-width:6.5em;}
-.vl-manager .vl-list-panel td:nth-child(5) {width:23%;}
-.vl-manager .vl-list-panel td:nth-child(6) {color:var(--text-accent);}
-.vl-manager .vl-list-panel td:nth-child(7) {width:22%;}
 .vl-manager .vl-batch-actions button {gap:0;}
 .vl-manager .vl-batch-actions .vl-icon {margin-inline-end:6px;}
 .vl-manager .vl-action-suffix {margin-inline-start:.25em;}
-.vl-manager .vl-list-panel td:first-child label {display:flex;justify-content:center;min-height:1.45em;}
-.vl-manager .vl-list-panel td:first-child label span:empty {display:none;}
 .vl-manager thead {position:sticky; top:0; z-index:1; background:var(--background-secondary);}
 .vl-manager tbody tr:hover {background:var(--vl-soft);}
-.vl-manager tbody tr:has(input:checked) {background:var(--vl-tint);}
-.vl-manager tbody tr:has(input:checked) td:first-child {box-shadow:inset 3px 0 var(--interactive-accent);}
-.vl-manager .vl-manager-cell { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
-.vl-manager td button.vl-open-word { background:transparent; box-shadow:none; color:var(--text-accent); font-weight:600; white-space:normal; height:auto; min-height:0; padding:0; text-align:left; }
-.vl-manager td button.vl-open-word:hover {text-decoration:underline;}
 .vl-manager .vl-warning { color:var(--text-warning); }
 .vl-manager summary {cursor:pointer; font-weight:500;}
-.vl-manager button.mod-cta { height:auto; min-height:var(--input-height); white-space:normal; overflow-wrap:anywhere; }
+
 @container (max-width:680px) {
   .vl-manager .vl-list-path {flex-basis:50%;}
   .vl-manager .vl-filters .vl-list-path {flex-basis:100%;}
@@ -847,8 +947,6 @@ table.vl-word-table {
     display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:6px 8px;
     border:1px solid var(--vl-edge); border-radius:var(--vl-radius); padding:12px;
   }
-  .vl-manager tbody tr:has(input:checked) {border-color:var(--interactive-accent);}
-  .vl-manager tbody tr:has(input:checked) td:first-child {box-shadow:none;}
   .vl-manager .vl-manager-scroll tbody tr td:nth-child(n) {padding:0;min-width:0;width:auto;border:0;text-align:start;}
   .vl-manager tbody tr td.vl-blank {display:none;}
   .vl-manager tbody td[data-label] {grid-column:1/-1;display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px;}
@@ -856,16 +954,14 @@ table.vl-word-table {
   .vl-manager tbody td[data-label=Word] {display:block; grid-column:1/3;font-weight:600;font-size:var(--font-ui-medium);}
   .vl-manager tbody td[data-label=Language] {display:block;grid-column:3;max-width:8em;color:var(--text-muted);text-transform:capitalize;}
   .vl-manager tbody td:is([data-label=Word],[data-label=Language])::before {display:none;}
-  .vl-manager .vl-list-panel td:nth-child(2) {grid-column:2;}
   .vl-manager .vl-batch-actions .vl-action-suffix {display:none;}
   .vl-manager .vl-selection small {flex:1 0 100%;}
-  .vl-manager .vl-selection > button {min-height:28px;padding:3px 0;}
+
   .vl-manager .vl-selection > button:first-of-type {margin-inline-end:auto;}
   .vl-manager .vl-selection {gap:4px 8px;}
-  .vl-manager .vl-list-panel td[data-label] {grid-template-columns:7.25em minmax(0,1fr);}
-  .vl-manager .vl-list-panel td[data-label="Notes & examples"]::before {content:"Notes / usage";}
 }
 @media (pointer:coarse) {
-  :is(.vl-manager, .vl-pop, .vl-word-table, .vl-dialog, .vl-page, .youglish-view) button:not(.clickable-icon),
+  :is(.vl-manager, .vl-pop, .vl-word-table, .vl-dialog, .vl-page, .youglish-view, .youglish-settings) button:not(.clickable-icon),
   .vl-page .vl-groups details label, .vl-row.vl-choices label {min-height:38px;}
+  .youglish-view .vl-manager button:not(.clickable-icon), .vl-dialog button:not(.clickable-icon), .vl-manager .vl-word-row > label {min-height:36px;}
 }

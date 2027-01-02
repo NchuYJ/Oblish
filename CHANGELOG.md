@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 — January 2, 2027
+
+- Tag whole word lists and filter by parent or child tags. Browse all VocabLab tables together by folder, note, language and keyword. Practice selected entries, add words to a chosen table, and edit or undo changes across source notes.
+
+- Edit words directly in Reading view. The sidebar follows edits to its current note and keeps filters, selections and expanded entries.
+- Configure popup fields independently of table columns. Adjust note table width, placement, alignment, wrapping and preview lines. Mixed-language rows share column widths.
+- Default word tables to compact spacing, with configurable density and font size. Add named-list merge/append previews across notes, preserving source lists, Markdown and recording references. Limit word list file import/export to desktop.
+
+- Save to any existing word table or create one at the editor cursor, including inside native SMN annotations. Add Insert word table at cursor, support multiple tables in parsing and editing, and restrict table practice to its own rows.
+- Consolidate UI helpers and dictation algorithms, removing three source files overall and an unused voice interface.
+- Add lazy, device-local Vault examples for Markdown and Smart Media Notes transcripts, with phrase highlighting, source navigation, media time links and cited insertion.
+- Cache sentences and token postings in IndexedDB, reconcile file stamps on first use, and update through public Vault file events. Add folder/file includes and exclusions, progress, pause/resume, skipped-file details, rebuild and cache clearing.
+- Use Vault Markdown exclusively for examples; remove raw EPUB indexing and its settings. Both plugins remain independently usable.
+- Align the lookup sidebar with Smart Media Notes: a compact sticky header, understated buttons and consistent folding sections.
+- Add configurable double-click lookup in Markdown Reading view, enabled by default, with source capture and editing/link/code exclusions.
+- Exclude complete ordinary Markdown reading-note regions (`%%smn-note:start%%` / `%%smn-note:end%%`) and legacy Smart Media Notes callouts from source examples; invalidate existing sentence caches while preserving source line locations.
+
 ## [1.1.0] — 2026-12-31
 
 ### Reading and vocabulary

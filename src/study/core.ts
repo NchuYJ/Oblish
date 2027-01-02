@@ -1,5 +1,5 @@
 import { languageCode } from './languages';
-import { shuffled } from '../dictationOrder';
+import { shuffled } from './algorithms';
 import { decode, headings, legacyCards, parseRow, type Card } from '../reading/format';
 
 export interface Word {

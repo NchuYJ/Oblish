@@ -11,7 +11,7 @@ import {
 	withFallback,
 	wordListAction,
 } from './core';
-import { shuffled } from '../dictationOrder';
+import { shuffled } from './algorithms';
 import type { Options, Question, Round, Scan, Word } from './core';
 import { button, line, results, Sessions } from './session';
 import { guide, preview, languagePrompts, wordListSettings, select, tick, scanResults } from './setup';
@@ -165,7 +165,8 @@ export class StudyView extends ItemView {
 		input.value =
 			this.draftPath ||
 			this.path ||
-			String(this.app.loadLocalStorage('vl-path') ?? this.app.workspace.getActiveFile()?.path ?? '');
+			(this.words.length ? '' : String(this.app.loadLocalStorage('vl-path') ?? this.app.workspace.getActiveFile()?.path ?? ''));
+		if (this.words.length && !this.path) input.placeholder = 'Selected word lists';
 		const sourcePath = () => input.value.trim().replace(/\/+$/, '');
 		const changed = () => sourcePath() !== this.path || this.listsOnly !== this.scannedListsOnly;
 		input.oninput = () => {

@@ -1,4 +1,4 @@
-import { asyncUi } from "./asyncUi";
+import { asyncUi } from "./ui";
 import { Notice } from "obsidian";
 import type { App } from "obsidian";
 import { LOOKUP_HISTORY_KEY, lookupKey, readLookupHistory } from "./lookupHistory";
@@ -6,23 +6,23 @@ import type { Books } from "./reading/store";
 import type { LookupRecord } from "./lookupHistory";
 import { normalizeQuery } from "./lookupSelection";
 import { LANGUAGES } from "./settings";
-import type { OblishSettings } from "./settings";
+import type { VocabLabSettings } from "./settings";
 import { parseTags, wordKey } from "./vocabulary";
 
 export function createLookupHistoryPanel(
-  host: HTMLElement, app: App, getSettings: () => OblishSettings, books: Books,
+  host: HTMLElement, app: App, getSettings: () => VocabLabSettings, books: Books,
   openLookup: (record: LookupRecord) => void,
 ): () => void {
-  const panel = host.createEl("details", { cls: "oblish-lookup-history" });
+  const panel = host.createEl("details", { cls: "vocablab-lookup-history" });
   panel.createEl("summary", { text: "Lookup history" });
-  const filters = panel.createDiv({ cls: "youglish-dictionary-actions oblish-history-filters" });
+  const filters = panel.createDiv({ cls: "youglish-dictionary-actions vocablab-history-filters" });
   const search = filters.createEl("input", {
     type: "search", placeholder: "Search history", attr: { "aria-label": "Search lookup history" },
   });
   const language = filters.createEl("select", { attr: { "aria-label": "Filter history by language" } });
   const clear = filters.createEl("button", { text: "Clear all history", cls: "vl-danger" });
 
-  const controls = panel.createDiv({ cls: "youglish-dictionary-actions oblish-history-controls" });
+  const controls = panel.createDiv({ cls: "youglish-dictionary-actions vocablab-history-controls" });
   const allLabel = controls.createEl("label");
   const all = allLabel.createEl("input", { type: "checkbox" });
   allLabel.appendText(" Select visible");
@@ -31,9 +31,9 @@ export function createLookupHistoryPanel(
   });
   const destination=controls.createEl("input",{type:"text",attr:{"aria-label":"Word list path"}});
   const save = controls.createEl("button", { text: "Save to word list", cls: "mod-cta" });
-  const count = panel.createEl("p", { cls: "oblish-history-count", attr: { "aria-live": "polite" } });
+  const count = panel.createEl("p", { cls: "vocablab-history-count", attr: { "aria-live": "polite" } });
   const list = panel.createEl("ul", {
-    cls: "oblish-lookup-history-list", attr: { tabindex: "0", "aria-label": "Recent lookup queries" },
+    cls: "vocablab-lookup-history-list", attr: { tabindex: "0", "aria-label": "Recent lookup queries" },
   });
 
   const read = () => readLookupHistory(app.loadLocalStorage(LOOKUP_HISTORY_KEY), getSettings().lookupHistoryLimit);
@@ -85,7 +85,7 @@ export function createLookupHistoryPanel(
         else selected.delete(key);
         updateSelection();
       });
-      const open = row.createEl("button", { text: label, cls: "oblish-history-query" });
+      const open = row.createEl("button", { text: label, cls: "vocablab-history-query" });
       open.addEventListener("click", () => {
         panel.open = false;
         openLookup(record);

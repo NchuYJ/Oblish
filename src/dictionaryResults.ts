@@ -1,5 +1,5 @@
 import type { DictionaryDevice } from "./dictionaryPaths";
-import { asyncUi } from "./asyncUi";
+import { asyncUi } from "./ui";
 import { App, Editor, FuzzySuggestModal, MarkdownView, Notice, Platform, TFile } from "obsidian";
 import { insertionOffset } from "./reading/format";
 import { lookupLocal } from "./localDictionary";
@@ -7,12 +7,12 @@ import { renderDictionaryEntry } from "./dictionaryEntryView";
 import { localEntryReference, saveEntryReference, WEB_DICTIONARY } from "./noteDictionaryEntry";
 import type { EntryReference } from "./noteDictionaryEntry";
 import { entryBlockLines, withReferenceMutation } from "./noteReferenceBlocks";
-import type { OblishSettings } from "./settings";
+import type { VocabLabSettings } from "./settings";
 import { dictionaryOrder, isResultExpanded, sourceLocation, sourceMatches } from "./dictionarySettings";
 import { webDictionaryUrl } from "./webDictionaryUrl";
 
 export async function renderDictionaries(
-  app: App, container: HTMLElement, query: string, settings: OblishSettings, profile: DictionaryDevice,
+  app: App, container: HTMLElement, query: string, settings: VocabLabSettings, profile: DictionaryDevice,
   getEditor?: () => Editor | undefined, renderYouGlish?: () => void,
   saveReading?: (definition?: string) => void, origin?: TFile,
 ): Promise<void> {

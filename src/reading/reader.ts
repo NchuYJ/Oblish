@@ -1,14 +1,16 @@
-import { MarkdownRenderChild, MarkdownView, Notice } from 'obsidian';
+import { MarkdownRenderChild, MarkdownView, Notice, Platform } from 'obsidian';
 import type Plugin from '../main';
 import { button, type Sessions } from '../study/session';
 import { Player } from '../study/voice';
-import { WordListManager } from './manager';
 import { withIcon } from '../ui';
-import { AudioDialog, NoteDialog, SaveDialog } from './dialog';
+import { AudioDialog, RecordingControls, SaveDialog, type RecordingKind } from './dialog';
+import { editWord } from './managerRow';
 import { Books, type Indexed, type SelectionOrigin } from './store';
-import { headings, readingTable, rowKey, tidy } from './format';
+import { batchEdit, headings, parseBook, rowKey, tidy, wordTables } from './format';
 import { bookWord, parseWords } from '../study/core';
-import { prepareRow, prepareTable, restoreTable, popupSection } from './presentation';
+import { applyColumns, prepareRow, prepareTable, restoreTable, popupSection, wordValues } from './presentation';
+import { defaultPopupFields, stylePopup, visibleColumns } from './preferences';
+import { readingDoubleClickQuery } from './doubleClick';
 
 const key = (s: string) => tidy(s).toLowerCase();
 const error = (e: unknown) => {
@@ -27,6 +29,7 @@ export class Reader {
 	private revision = 0;
 	private refreshTimer = 0;
 	private dismiss?: () => void;
+	private loaded = true;
 	constructor(
 		private plugin: Plugin,
 		private sessions: Sessions,
@@ -85,6 +88,16 @@ export class Reader {
 				}, 420);
 			});
 			child.registerDomEvent(el, 'mouseout', cancel);
+			child.registerDomEvent(el, 'dblclick', (e) => {
+				if (!this.loaded) return;
+				const form = readingDoubleClickQuery(el, e, plugin.settings.readingDoubleClickLookup);
+				if (!form) return;
+				cancel(); this.dismiss?.(); e.stopPropagation();
+				const leaf = workspace.getLeavesOfType('markdown').find(leaf => leaf.view.containerEl.contains(el));
+				const view = leaf?.view;
+				const origin = view instanceof MarkdownView ? this.selection(view, form) : undefined;
+				this.lookup(form, plugin.settings.language, origin);
+			});
 			child.registerDomEvent(
 				el,
 				'click',
@@ -130,6 +143,7 @@ export class Reader {
 			});
 		});
 		plugin.register(() => {
+			this.loaded = false;
 			this.revision++;
 			window.clearTimeout(this.refreshTimer);
 			this.dismiss?.();
@@ -138,8 +152,9 @@ export class Reader {
 			this.sections.clear();
 		});
 	}
-	manage(path?: string, mode: 'manage' | 'import' | 'export' = 'manage') {
-		new WordListManager(this.books, path, mode).open();
+	manage(path?: string, mode: 'manage' | 'import' | 'export' = 'manage', row?: number) {
+		if (mode !== 'manage' && !Platform.isDesktopApp) { new Notice('Word list import and export are available on desktop.'); return; }
+		void this.plugin.openWordLists(path, mode, row).catch(error);
 	}
 	selection(view: MarkdownView, form: string): SelectionOrigin | undefined {
 		if (!view.file) return;
@@ -232,6 +247,7 @@ export class Reader {
 	}
 	async refresh() {
 		window.clearTimeout(this.refreshTimer);
+		this.dismiss?.();
 		const rev = ++this.revision;
 		const paths = new Set([...this.books.paths, ...Array.from(this.sections.values(), (s) => s.path)]);
 		const cards = await this.books.index([...paths]);
@@ -268,6 +284,7 @@ export class Reader {
 		}
 		flush();
 		for (const [el, s] of this.sections) {
+			if (el.querySelector('.vl-note-editor')) continue;
 			this.clear(el);
 			this.paint(el, s.path);
 		}
@@ -285,9 +302,14 @@ export class Reader {
 			(c) => c.book === path || this.books.paths.includes(c.book),
 		);
 	}
-	private audio(card: Indexed) {
+	recordInline(host: HTMLElement, card: Indexed, kind: RecordingKind) {
+		const controls = new RecordingControls(host, this.sessions, card, () => void this.refresh().catch(error), kind);
+		controls.onOpen();
+		return () => controls.onClose();
+	}
+	private audio(card: Indexed, kind: 'all' | 'pronunciation' | 'memo' = 'all') {
 		const show = (c: Indexed) =>
-			new AudioDialog(this.sessions, c, () => void this.refresh().catch(error)).open();
+			new AudioDialog(this.sessions, c, () => void this.refresh().catch(error), kind).open();
 		if (card.id) show(card);
 		else void this.books.update(card).then(show).catch(error);
 	}
@@ -297,7 +319,7 @@ export class Reader {
 		await db.open();
 		return true;
 	}
-	private renderRecordings(el: HTMLElement, card: Indexed, compact: boolean) {
+	private renderRecordings(el: HTMLElement, card: Indexed, compact: boolean, kind: 'all' | 'pronunciation' | 'memo' = 'all') {
 		if (!el.parentElement) return;
 		const db = this.sessions.db;
 		const play = (label: string, audio: string) => {
@@ -311,50 +333,90 @@ export class Reader {
 				b.setAttribute('aria-label', b.title);
 			}
 		};
-		const clip = db.selected(card.word, card.language);
+		const clip = kind === 'memo' ? undefined : db.selected(card.word, card.language);
 		if (clip) play(compact ? 'Word' : 'My pronunciation', clip.audio);
-		if (card.id)
-			db.list(card.id, 'memo').forEach((v, i, all) =>
+		if (card.id && kind !== 'pronunciation')
+			[...new Set(card.audioIds ?? [card.id])].flatMap(id => db.list(id, 'memo')).forEach((v, i, all) =>
 				play((compact ? 'Note ' : 'Voice note ') + (all.length - i), v.audio),
 			);
+	}
+	private async editRow(tr: Element, card: Indexed, addNote: boolean) {
+		const file = this.books.file(card.book);
+		if (!file || card.row === undefined) throw Error('Reopen this word list.');
+		const before = await this.books.text(file);
+		if (!tr.isConnected) return;
+		const existing = tr.querySelector<HTMLElement>('.vl-note-editor');
+		if (existing) { existing.querySelector('textarea')?.focus(); return; }
+		const current = parseBook(before).find(row => row.row === card.row);
+		if (!current || current.id !== card.id || current.word !== card.word || current.language !== card.language)
+			throw Error('The row changed. Reopen this word list.');
+		const host = tr.createEl('td', { cls: 'vl-note-editor vl-table-actions' });
+		editWord(host, current, async edit => {
+			const result = batchEdit(before, new Set([card.row!]), edit);
+			if (result.changes.length) await this.books.commitTable(card.book, before, result.text);
+		}, () => {
+			host.remove();
+			void this.refresh().catch(error);
+		}, addNote);
 	}
 	private tables(el: HTMLElement, path: string) {
 		const tables = el.matches('table') ? [el] : Array.from(el.querySelectorAll('table'));
 		if (!tables.length) return;
-		const rows = this.byFile.get(path)?.filter((c) => c.row !== undefined);
-		if (!rows?.length) return;
+		const rows = this.byFile.get(path)?.filter((c) => c.row !== undefined) ?? [];
+		const bounds = this.sections.get(el)?.bounds();
+		const scoped = bounds ? rows.filter(c => c.row! >= bounds.lineStart && c.row! <= bounds.lineEnd) : rows;
 		const byTerm = new Map<string, Indexed[]>();
-		for (const c of rows) {
+		for (const c of scoped) {
 			const id = rowKey(c.word, c.language);
 			if (!byTerm.has(id)) byTerm.set(id, []);
 			byTerm.get(id)!.push(c);
 		}
-		for (const table of tables) {
-			const titles = Array.from(table.querySelectorAll('thead th'), (th) => tidy(th.textContent ?? ''));
-			if (titles.join('/') !== headings.join('/') || table.querySelector('.vl-table-actions')) continue;
+		const matching = tables.filter(table => Array.from(table.querySelectorAll('thead th'), th => tidy(th.textContent ?? '')).join('/') === headings.join('/'));
+		const ordered = matching.reduce((sum, table) => sum + table.querySelectorAll('tbody tr').length, 0) === scoped.length;
+		let offset = 0;
+		for (const table of matching) {
 			const body = Array.from(table.querySelectorAll('tbody tr'));
+			const tableCards = ordered ? scoped.slice(offset, offset + body.length) : [];
+			offset += body.length;
+			if (table.querySelector('.vl-table-actions')) continue;
 			const caption = table.createEl('caption', { cls: 'vl-table-actions' });
 			table.prepend(caption);
-			prepareTable(table, caption, rows.length);
+			table.querySelector('thead tr')?.createEl('th', { text: 'Pronunciation', cls: 'vl-pronunciation-column' });
+			const settings = this.plugin.settings;
+			const languages = new Set(body.map((tr, i) => tableCards[i]?.language ||
+				key(tr.querySelectorAll('td')[7]?.textContent ?? '') || settings.language));
+			if (!languages.size) languages.add(settings.language);
+			const headerColumns = [...languages].flatMap(language => visibleColumns(settings.wordListColumns, language));
+			prepareTable(table, caption, body.length, headerColumns, settings.wordTableDensity, settings.wordTableFontScale, settings.wordTableLayout);
+			applyColumns(table.querySelectorAll('thead th'), '_header', { _header: headerColumns });
 			const practice = button(
 				caption,
 				'Practice this table',
 				async () => {
 					const file = this.books.file(path);
 					if (!file) throw Error('Word list not found.');
-					const words = parseWords(path, readingTable(await this.books.text(file)));
+					const text = await this.books.text(file), cards = parseBook(text);
+					const candidates = wordTables(text).filter(table => {
+						const current = cards.filter(card => card.row! > table.line && card.row! < table.last);
+						return current.length === tableCards.length && current.every((card, i) => card.id === tableCards[i]?.id && card.word === tableCards[i]?.word);
+					});
+					if (candidates.length !== 1) throw Error('The table changed. Reopen the note or use Manage words to choose rows.');
+					const target = candidates[0]!;
+					const words = parseWords(path, text.slice(target.from, target.to));
 					if (!words.length) throw Error('No words found in this table.');
 					await this.plugin.openStudy({ path, words });
 				},
 				true,
 			);
 			withIcon(practice, 'headphones');
+			practice.disabled = !body.length;
 			withIcon(
-				button(caption, 'Manage words', () => this.manage(path)),
+				button(caption, 'Manage words', () => this.manage(path, 'manage', tableCards[0]?.row ?? bounds?.lineStart)),
 				'list',
 			);
 			const ready = this.recordingsReady().catch(error);
 			body.forEach((tr, index) => {
+				const pronunciationCell = tr.createEl('td', { cls: 'vl-pronunciation-column' });
 				const cells = tr.querySelectorAll('td');
 				const notes = cells[3],
 					audio = cells[4];
@@ -365,20 +427,25 @@ export class Reader {
 				const card =
 					same.length === 1
 						? same[0]
-						: rows[index] && same.includes(rows[index])
-							? rows[index]
+						: tableCards[index] && same.includes(tableCards[index])
+							? tableCards[index]
 							: undefined;
 				if (!notes || !audio) return;
 				prepareRow(tr, cells, card?.word ?? cells[0]?.textContent ?? '');
+				applyColumns(cells, card?.language || key(cells[7]?.textContent ?? '') || settings.language, settings.wordListColumns, headerColumns);
 				if (!card) return;
-				button(notes.createDiv('vl-table-actions'), 'Add note', () => {
-					new NoteDialog(this.books, card, () => void this.refresh().catch(error)).open();
-				});
+				button(cells[0]!.createDiv('vl-table-actions vl-edit-actions'), 'Edit word', () => this.editRow(tr, card, false));
+				button(notes.createDiv('vl-table-actions'), 'Add note', () => this.editRow(tr, card, true));
 				const actions = audio.createDiv('vl-table-actions');
-				button(actions, 'Record', () => this.audio(card));
+				const visible = visibleColumns(this.plugin.settings.wordListColumns, card.language);
+				const pronunciation = visible.includes('Pronunciation') ? pronunciationCell.createDiv('vl-table-actions vl-recording-group') : undefined;
+				const memo = visible.includes('Voice notes') ? actions.createDiv('vl-recording-group') : undefined;
+				if (pronunciation) button(pronunciation, 'Record', () => this.audio(card, 'pronunciation'));
+				if (memo) button(memo, 'Record', () => this.audio(card, 'memo'));
 				void ready
 					.then((ok) => {
-						if (ok) this.renderRecordings(actions, card, true);
+						if (ok && pronunciation) this.renderRecordings(pronunciation, card, true, 'pronunciation');
+						if (ok && memo) this.renderRecordings(memo, card, true, 'memo');
 					})
 					.catch(error);
 			});
@@ -428,12 +495,12 @@ export class Reader {
 		if (!cards?.length) return;
 		const doc = span.ownerDocument;
 		const box = doc.body.createDiv('vl-pop');
+		stylePopup(box, this.plugin.settings.wordPopup);
 		box.setAttribute('role', 'dialog');
 		box.setAttribute('aria-label', 'Word details');
 		const top = box.createDiv('vl-pop-header');
 		const title = top.createDiv('vl-pop-title');
 		const content = box.createDiv('vl-pop-content');
-		const controls = box.createDiv('vl-pop-footer');
 		let timer = 0;
 		const keep = () => window.clearTimeout(timer);
 		const leave = () => {
@@ -468,89 +535,20 @@ export class Reader {
 			this.player.stop();
 			title.empty();
 			title.createEl('strong', { text: c.word });
-			title.createSpan({ text: c.language, cls: 'vl-lang' });
-			if (c.plural) title.createEl('small', { text: 'Plural · ' + c.plural });
-			controls.empty();
-			content.empty();
-			content.scrollTop = 0;
+			content.empty(); content.scrollTop = 0;
+			const fields = this.plugin.settings.wordPopupFields ?? defaultPopupFields;
+			if (fields.includes('Language')) title.createSpan({ cls: 'vl-lang', text: c.language });
+			const values = wordValues(c);
+			for (const field of fields) {
+				const lines = values[field];
+				if (lines?.length) popupSection(content, field, lines, 'vl-' + field.toLowerCase());
+			}
+			const sound = fields.includes('Pronunciation'), memo = fields.includes('Voice notes');
+			if (!sound && !memo) return;
 			const media = content.createDiv('vl-pop-media');
-			void this.recordingsReady()
-				.then((ok) => {
-					if (ok) this.renderRecordings(media, c, false);
-				})
-				.catch(error);
-			popupSection(content, 'Meaning', c.meanings, 'vl-definition');
-			popupSection(content, 'My notes', c.notes, 'vl-thought');
-			popupSection(content, 'Examples', c.examples, 'vl-example');
-			if (c.tags.length) {
-				const tags = content.createDiv('vl-tags');
-				for (const tag of c.tags) tags.createSpan({ text: '#' + tag });
-			}
-			withIcon(
-				button(controls, 'Record', () => {
-					close();
-					this.audio(c);
-				}),
-				'mic',
-			);
-			const file = this.books.file(path);
-			let origin: SelectionOrigin | undefined;
-			if (file && !this.books.paths.includes(path) && !span.closest('table')) {
-				const block = span.closest('p,li,h1,h2,h3,h4,h5,h6');
-				const form = span.textContent;
-				origin = { file, form };
-				if (block) {
-					const range = doc.createRange();
-					range.selectNodeContents(block);
-					range.setEndBefore(span);
-					origin.occurrence = range.toString().split(form).length - 1;
-					origin.context = tidy(block.textContent ?? '');
-				}
-				for (const [el, s] of this.sections)
-					if (el.contains(span)) {
-						const b = s.bounds();
-						if (b) {
-							origin.line = b.lineStart;
-							origin.last = b.lineEnd;
-						}
-					}
-			}
-			withIcon(
-				button(controls, 'Dictionary', () => {
-					close();
-					this.lookup(c.word, c.language, origin);
-				}),
-				'book-open',
-			);
-			if (origin) {
-				withIcon(
-					button(controls, 'Save this passage', () => {
-						close();
-						return this.save(origin, c.language, '', c);
-					}),
-					'bookmark',
-				);
-			}
-			withIcon(
-				button(controls, 'Open entry', () => {
-					close();
-					if (c.row !== undefined) return this.books.openRow(c);
-					return this.plugin.app.workspace.openLinkText(
-						c.book.replace(/\.md$/i, '') + '#^vl-' + c.id,
-						path,
-						true,
-					);
-				}),
-				'arrow-up-right',
-			);
-			if (!c.sources.length) return;
-			const details = content.createEl('details', { cls: 'vl-sources' });
-			details.createEl('summary', { text: 'Source locations · ' + c.sources.length });
-			for (const s of c.sources)
-				button(details, `${s.path} · L${s.line + 1} C${s.col + 1}`, () => {
-					close();
-					return this.books.jump(s, c.book);
-				});
+			void this.recordingsReady().then(ok => {
+				if (ok && media.parentElement) this.renderRecordings(media, c, false, sound ? memo ? 'all' : 'pronunciation' : 'memo');
+			}).catch(error);
 		};
 		const initial =
 			cards.find((c) => c.book === path && c.language === this.plugin.settings.language) ??
@@ -560,7 +558,7 @@ export class Reader {
 		if (cards.length > 1) {
 			const picker = top.createEl('select', { attr: { 'aria-label': 'Word list' } });
 			cards.forEach((c, i) =>
-				picker.createEl('option', { text: c.word + ' · ' + c.book, value: String(i) }),
+				picker.createEl('option', { text: c.word + (cards.some(other => other.language !== c.language) ? ' · ' + c.language : '') + ' · ' + String(i + 1), value: String(i) }),
 			);
 			picker.value = String(cards.indexOf(initial));
 			picker.onchange = () => show(cards[Number(picker.value)]!);
@@ -573,18 +571,19 @@ export class Reader {
 		const r = span.getBoundingClientRect(),
 			w = doc.documentElement.clientWidth,
 			h = doc.documentElement.clientHeight;
-		box.style.left = Math.max(8, Math.min(r.left, w - box.offsetWidth - 10)) + 'px';
+		const left = Math.max(8, Math.min(r.left, w - box.offsetWidth - 10)) + 'px';
 		const below = h - r.bottom - 14,
 			above = r.top - 14;
 		if (w <= 480 || Math.max(above, below) < 230) {
 			box.classList.add('vl-pop-sheet');
-			box.style.maxHeight = Math.max(100, Math.min(500, h - 20)) + 'px';
-		} else if (below >= Math.min(340, box.offsetHeight + 80) || below >= above) {
-			box.style.top = Math.max(8, r.bottom + 5) + 'px';
-			box.style.maxHeight = Math.max(100, Math.min(480, below)) + 'px';
+			box.setCssStyles({ left, maxHeight: Math.max(100, Math.min(500, h - 20)) + 'px' });
 		} else {
-			box.style.bottom = Math.max(8, h - r.top + 5) + 'px';
-			box.style.maxHeight = Math.max(100, Math.min(480, above)) + 'px';
+			const placeBelow = below >= Math.min(340, box.offsetHeight + 80) || below >= above;
+			box.setCssStyles({
+				left,
+				[placeBelow ? 'top' : 'bottom']: Math.max(8, (placeBelow ? r.bottom : h - r.top) + 5) + 'px',
+				maxHeight: Math.max(100, Math.min(480, placeBelow ? below : above)) + 'px',
+			});
 		}
 	}
 }

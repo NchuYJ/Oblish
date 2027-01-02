@@ -1,6 +1,5 @@
-import { field } from './field';
-import { withIcon } from '../ui';
-import { Modal, Notice } from 'obsidian';
+import { field, withIcon } from '../ui';
+import { Notice, Platform } from 'obsidian';
 import { ensureAttachmentFolder } from '../attachmentPaths';
 import { button, line } from '../study/session';
 import { select, tick } from '../study/setup';
@@ -17,10 +16,9 @@ import {
 	type Field,
 	type Format,
 } from './transfer';
-import { importRows, type Card } from './format';
+import { importRows, placedTable, type Card, type TablePlacement } from './format';
 
 export const languages = Object.keys(locales).map(languageTitle);
-export type Commit = (after: string, reason: string) => Promise<void>;
 export function showCards(el: HTMLElement, rows: Card[]) {
 	const box = el.createDiv('vl-manager-scroll');
 	const table = box.createEl('table');
@@ -43,20 +41,17 @@ export function showCards(el: HTMLElement, rows: Card[]) {
 	}
 	if (rows.length > 12) el.createEl('small', { text: `Showing the first 12 of ${rows.length} entries.` });
 }
-export class ImportList extends Modal {
+export class ImportList {
 	constructor(
 		private books: Books,
 		private path: string,
 		private commit: (path: string, before: string | null, after: string, reason: string) => Promise<void>,
-	) {
-		super(books.app);
-	}
-	onOpen() {
-		this.setTitle('Import words');
-		this.modalEl.addClass('vl-edit-modal');
-		const el = this.contentEl;
-		el.addClass('vl-manager');
+		private placement?: TablePlacement,
+	) {}
+	onOpen(el: HTMLElement, close: () => void) {
+		if (!Platform.isDesktopApp) { new Notice('Word list import is available on desktop.'); return; }
 		const dest = field(el, 'Destination note', this.path);
+		if (this.placement) dest.readOnly = true;
 		dest.placeholder = 'Choose a word list or type a new Markdown path';
 		const choices = el.createEl('datalist');
 		choices.id = crypto.randomUUID();
@@ -242,11 +237,10 @@ export class ImportList extends Modal {
 							preview.scrollIntoView?.({ block: 'nearest' });
 							return;
 						}
-						const result = importRows(
-							before ?? '',
-							cards,
-							duplicates.value === 'Skip duplicates',
-						);
+						let result!: ReturnType<typeof importRows>;
+						const importInto = (text: string) => { result = importRows(text, cards, duplicates.value === 'Skip duplicates'); return result.text; };
+						const text = this.placement ? placedTable(before ?? '', this.placement, importInto) : importInto(before ?? '');
+						result = { ...result, text };
 						preview.createEl('p', {
 							cls: 'vl-save-target',
 							text: `${result.added} new · ${result.merged} to merge · ${result.skipped} duplicates skipped`,
@@ -262,7 +256,7 @@ export class ImportList extends Modal {
 							(before === null ? 'Create ' : 'Import into ') + path,
 							async () => {
 								await this.commit(path, before, result.text, 'Import');
-								this.close();
+								close();
 							},
 							true,
 						);
@@ -276,17 +270,14 @@ export class ImportList extends Modal {
 		);
 	}
 }
-export class ExportList extends Modal {
+export class ExportList {
 	constructor(
 		private books: Books,
 		private rows: Card[],
-	) {
-		super(books.app);
-	}
-	onOpen() {
-		this.setTitle(this.rows.length === 1 ? 'Export 1 word' : `Export ${this.rows.length} words`);
-		const el = this.contentEl;
-		el.addClass('vl-manager');
+	) {}
+	onOpen(el: HTMLElement, close: () => void) {
+		if (!Platform.isDesktopApp) { new Notice('Word list export is available on desktop.'); return; }
+		el.createEl('strong', { text: this.rows.length === 1 ? 'Export 1 word' : `Export ${this.rows.length} words` });
 		const format = select(el, 'Format', formats, 'CSV', () => draw());
 		const content = el.createDiv();
 		const draw = () => {
@@ -342,11 +333,11 @@ export class ExportList extends Modal {
 				async () => {
 					const { extension, text } = output();
 					const path = `${folder}/vocabulary-export-${Date.now()}.${extension}`;
-					const vault = this.app.vault;
+					const vault = this.books.app.vault;
 					await ensureAttachmentFolder(vault, folder);
 					await vault.create(path, text);
 					new Notice('Saved ' + path);
-					this.close();
+					close();
 				},
 				true,
 			);

@@ -17,6 +17,12 @@ main.js
 
 # obsidian
 data.json
+.codegraph/
 
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
+
+# Optional desktop dictionary conversion
+__pycache__/
+*.py[cod]
+.venv-dict/

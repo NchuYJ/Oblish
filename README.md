@@ -2,15 +2,15 @@
 
 Look up a word while reading, save it with the sentence where you found it, then practice it by ear. VocabLab keeps your word lists in Markdown. It supports local MDX dictionaries, web dictionaries and optional YouGlish video examples.
 
-**[Release 1.1.0](https://github.com/NchuYJ/Vocablab/releases/tag/1.1.0)** · [Changelog](CHANGELOG.md) · [Dictionary setup](#look-up-words) · [Import and export](#import-export-and-manage-word-lists) · [Dictation](#topic-dictation)
+**[Release 1.2.0](https://github.com/NchuYJ/Vocablab/releases/tag/1.2.0)** · [User guide](docs/user-guide.md) · [中文使用手册](docs/guide-zh.md) · [Changelog](CHANGELOG.md) · [Dictionary setup](#look-up-words) · [Import and export](#import-export-and-manage-word-lists) · [Dictation](#topic-dictation)
 
 ## Installation
 
 Requires Obsidian 1.8.7 or later on desktop or mobile.
 
-**Community plugins** — Open **Settings → Community plugins → Browse**, search for **vocablab**, then select **Install** and **Enable**.
+**Community plugins** — Open **Settings → Community plugins → Browse**, search for **VocabLab**, then select **Install** and **Enable**.
 
-**Manual installation** — Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/NchuYJ/Vocablab/releases/latest). Copy these three files into `.obsidian/plugins/oblish/` in your vault. Reload Obsidian and enable **vocablab**. The folder name matches the original plugin ID, `oblish`.
+**Manual installation** — Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/NchuYJ/Vocablab/releases/latest). Copy these three files into `.obsidian/plugins/oblish/` in your vault. Reload Obsidian and enable **VocabLab**. The folder name matches the original plugin ID, `oblish`.
 
 ### Updating from 1.0.x
 
@@ -20,24 +20,68 @@ New vocabulary goes into Markdown. If you used the previous vocabulary book, bac
 
 ## First practice
 
-1. In **Settings → vocablab → Dictionaries**, add a dictionary, select its name to configure it and check **In use**.
+1. In **Settings → VocabLab → Dictionaries**, add a dictionary, select its name to configure it and check **In use**.
 2. In a Markdown note, select a word and run **Look up selection**. Choose **Save to word list**, check the example sentence and save.
 3. Open the word list in Reading view and select **Practice this table**. Choose **Listen only** to write on paper or **Interactive** to type your answers.
 4. Select **Check audio & preview**. If a recording is missing, record your own pronunciation or choose an available offline voice.
 
 ## Reading vocabulary
 
-1. Choose the lookup language in settings. Select a word or phrase on one line of a Markdown note in editing or Reading view and run **Look up selection**. Looking up text alone leaves the note unchanged.
-2. In **Settings → vocablab → Word lists**, select **Add to separate word list** (default), **Add to end of note** or **Save to both**. In lookup results, click **Save to word list**. Selecting a sense in a local result pre-fills that definition. For a separate list, pick an existing note or type a path such as `Languages/Reading vocabulary.md`. Lookups without a source note offer a separate file.
+1. Run **Open lookup view** and select a language beside **Lookup**. Changing it saves the default and repeats the current lookup if the query is unchanged. Select a word or phrase on one line of a Markdown note in editing or Reading view and run **Look up selection**. Looking up text alone leaves the note unchanged.
+2. In **Settings → VocabLab → Word lists**, select **Add to separate word list** (default), **Table in source note** or **Save to both**. The save dialog lets you change this for each word. **Word list in current note** lists its tables by name and line. Choose one, or **New word list at cursor** / **New word list at end of note** and enter a name. With no table, creation is selected automatically; with multiple tables, choose explicitly unless the cursor is inside one. The cursor option also works inside an SMN annotation, with the note open in editing mode. **New word list in current note** switches directly from the separate-file destination to creation. Sidebar lookups retain the most recently active Markdown note without inventing a source passage. Selecting a sense in a local result pre-fills that definition. For a separate list, pick an existing note or type a path such as `Languages/Reading vocabulary.md`. Without an open Markdown note, choose a separate file.
 3. Both tables use the same columns. Edit the word, definition, example, optional German plural, personal note and tags before saving. **Include note tags** copies tags from the source. Saving the same word in the same language adds new examples, notes and locations to its row. Click a location in Reading view to select the original passage.
-4. Reading view previews up to three lines of each meaning and note. Use **Details** for the full text, examples, tags, source links, language and plural. **Add note** adds personal notes. You can also edit the Markdown directly. **Record** captures pronunciations, examples or personal voice notes. Use **Word** and **Note 1** to listen again. Tap or hover over a dotted word for a popup with audio, meanings, notes and examples.
+4. In Reading view, select **Details → Edit word** to edit an entry directly in the note. Change the word, meaning or tags, or expand **Examples, notes and plural**. **Add note** opens the notes field at the end of your existing notes. Choose **Save changes** to update the Markdown. Each recording column has a **Record** action. Tap or hover over an underlined word to see its popup.
 5. **Practice this table** loads only the displayed rows. Choose Word, Article, Plural or Example, then Listen only for ungraded paper practice. **Practice this reading note** also includes saved passages from separate lists. Meanings, personal notes, tags, links and voice memos are excluded from prompts.
 
 Keep the table headers and `%%vocablab-reading%%` boundary comments intact. Each Voice notes cell has an invisible `%%vl-audio:…%%` identifier. Keep it when editing so recordings stay connected. Separate notes and article tables can be edited independently. Rows created together share a voice identifier. Existing recordings keep their original identifiers. Separate lists are indexed across articles. Article-only entries are highlighted in their own article. The configured attachment folder holds `voice.db`. Voice memos remain local even with pronunciation sync enabled. Markdown follows normal vault sync.
 
+Place the cursor in a Markdown editor and select **Word lists → New list at cursor** in the sidebar. Enter a name and select **Insert table**. You can also run **New word list at cursor** or use the editor right-click menu to name and create an empty table before looking up words. Its title is ordinary **bold text**, keeping the document outline unchanged even inside an annotation. Rename it by editing that bold line. Each table has an invisible `%%vl-wordlist:…%%` ID, separate from its row/voice IDs. Keep this marker and the boundary comments when moving a complete table anywhere in the note. One note can contain several lists, including lists with the same name; their IDs remain independent. Older lists work without migration and receive an ID when selected for a save; their old heading title becomes bold at the same time. Run **Convert word list headings to plain titles** to update all list titles in the current note immediately, preserving document headings and table contents. Select the exact list in the **Word lists** tab before importing vocabulary. Saving to a selected position checks that the note has not changed while the dialog was open; reopen it to refresh the position if needed. Tables must be outside fenced code, properties and hidden comments. SMN annotations use native Markdown regions, so tables belong between their start/end markers.
+
+**Double-click lookup in reading mode** is enabled by default under **Settings → Lookup**. Double-click a word in an ordinary Markdown Reading view to look it up with its source; links, controls, code and editing views keep their normal gestures. Disable the option to use selection commands only. Complete `%%smn-note:start%%` / `%%smn-note:end%%` regions and legacy `> [!smn-note]` callouts are excluded from original Vault examples, including notes written with community plugins. Unmarked personal notes remain searchable. The updated extraction rule invalidates older sentence caches.
+
+### Reading and lookup settings
+
+- **Lookup** sets the language for the next dictionary or video search. The player and web dictionary height is a percentage of the Obsidian window. Pane padding is measured in pixels.
+- **Word lists** controls the visible columns for each language, spacing and font size in both the sidebar and Reading view. Hiding a column keeps the Markdown and linked recordings intact.
+- **Table width in notes** uses 40–100% of the available reading area. **Table position** places a narrower table at the start, center or end. **Cell text alignment** aligns the text inside each column. These settings apply to Reading view. The Markdown editor uses Obsidian's own table layout.
+- **Wrap text in notes** is on by default. **Preview lines per cell** ranges from 1 to 8 and defaults to 3. **Details** reveals the full content without changing column widths. With wrapping off, expand the row and scroll inside a long cell. Narrow tables stack fields vertically.
+- **Word popup content** controls the popup independently of the table. The word stays visible. Meaning, pronunciation and voice notes are enabled by default. You can also show examples, notes, tags, source locations, language and plural.
+- **Word popup appearance** sets the width, padding, font size and corner radius in pixels. Enter a six-digit hex color such as `#f5f5f5` or clear the field to follow the theme. On narrow screens the popup opens near the bottom.
+- **Note definitions** sets the card width relative to the note and the text size relative to the editor. The size also applies to the collapsed title. Expanded definitions scroll inside the card at the configured maximum height.
+- **History** controls the height of the history panel and the number of recent queries. Reducing the limit discards the oldest queries. **Restore defaults** resets the language, YouGlish preferences, view dimensions and history settings.
+- **Attachments** shows the current vault folder. **Save folder** moves the plugin data and exports to the chosen location. Check the displayed path after saving.
+
 ## Import, export and manage word lists
 
-In Reading view, select **Manage words** next to **Practice this table**. You can also use **Settings → vocablab → Word lists → Manage words** or run **Manage word list**, **Import word list** or **Export word list** from the command palette. Check the Markdown path at the top. The commands prefer an open VocabLab list and otherwise use the most recent separate list.
+Run **Open lookup view** and select **Word lists**. The **Manage words** action in Reading view and the **Manage word list**, **Import word list** and **Export word list** commands open the same sidebar. Use **Find a word list** to filter by name, list tag or path, then choose a table under **Vault word lists**. Use **Load by note path** to enter a Markdown path manually. Import and export are available on desktop. Mobile supports lookup, saving, list management and practice.
+
+### All word lists
+
+Choose **All word lists** to browse the vault's VocabLab tables together. Each entry shows the note path, table name and starting line. Identical words in different tables stay separate. Edits go directly to the source tables. **Add word** lets you choose the destination, including an empty table. Adding the same word in the same language to that table adds information to its existing row. **Single word list** returns to the individual table picker.
+
+For example, choose the `Books/German` folder to include every chapter in its subfolders. Narrow the results to one note or leave **All notes** selected. Choose `#travel` to include `#travel/rail` and other child tags. Use **Select all matches → Practice selected** to practice the filtered entries across pages and notes.
+
+Use **List tags** when creating a table or to edit an existing table's topics. Enter tags separated by spaces or commas, such as `#travel/rail #chapter-2`. Clear the field and save to remove them. VocabLab stores these tags once in a `%%vl-list-tags:…%%` comment inside the table markers. Each word matches both its own tags and its list's tags. Editing a list's tags leaves individual word tags, exported word fields and Obsidian note properties unchanged.
+
+Each collapsed row shows the word, its first meaning and its language when those fields are enabled. Expand the word to see its other fields. **Look up** uses the word's language when supported. Return to **Word lists** to resume with the same filters and selection. **Open note** takes you to the original row.
+
+The sidebar follows edits in the selected note or across the vault in **All word lists**. It refreshes after a short pause and keeps filters, selection and expanded rows for matching entries. If an editor, recording or management panel is open, close it to apply pending changes. If the note changed while you were editing a draft, copy any text you want to keep before cancelling and reopening the row. Use **Refresh** to rescan the full catalogue.
+
+Under **Settings → VocabLab → Word lists**, choose **Default word list format** for each language. Enable **Pronunciation** or **Voice notes** to show the corresponding recording buttons. Select **Record**, **Stop recording**, then **Preview** and **Save recording** or **Discard**. Play saved clips in the same row. Collapsing the row stops recording and playback. **Word table spacing** defaults to **Compact**. Choose **Comfortable** for more space. **Word table font size** scales entries from 70% to 120% of the surrounding text.
+
+### Merge or append lists
+
+Select **Merge / append lists** to expand the controls below the toolbar. Choose each source by list name, note path and line. Use **Add source list** for more sources or **Remove** to exclude one.
+
+- **Append to existing list** adds words to the destination table you choose. The destination can be another table in the same note. With one source and a destination, **Swap lists** reverses the direction.
+- **Merge and save as new note** creates a Markdown file. Enter an unused vault path such as `Languages/Review/Merged.md` and a list name. Missing folders are created when you confirm.
+- **New list in existing note** adds a named table at the end of the chosen note and keeps its existing text and tables.
+
+Choose **Merge new details** or **Skip duplicates** for matching words in the same language. **Preview merge** shows counts and the destination. **Confirm merge** saves and opens that table. **Close** leaves the panel without saving. If a source or destination changes, review a fresh preview. Source tables are preserved. Copied entries keep their Markdown, source links and references to existing recordings. Relative links are updated when their targets can be resolved in the vault.
+
+### Vault catalogue
+
+The catalogue includes every named VocabLab table in the vault, including tables inside SMN annotations. It reuses information for unchanged closed files. Unreadable notes are listed under **Skipped notes** and counts are marked incomplete. Closing the manager cancels the scan. Dictionary lookup does not trigger a vault-wide list scan.
 
 ### Import
 
@@ -58,9 +102,13 @@ Import runs locally. The limits are 16 MiB, 50,000 data rows and 128 columns per
 
 ### Filter and edit
 
-Search within one list by word, meaning, example, note, tag or source path. Combine a language and tag filter with keywords. Select rows individually or use **Select all matches** across pages. Changing a filter clears the selection. **Practice selected** starts dictation with those entries.
+Search one or all lists by word, meaning, example, note, tag, list name or source path. Combine language and tag filters with keywords. Select rows individually or use **Select all matches** across pages. Changing a filter clears the selection. **Practice selected** starts dictation with those entries.
 
-Use **Edit selected** to add or remove tags, append a note, set the language or replace exact text in one field. **Delete selected** removes rows from this table and keeps recordings. Renaming words or changing languages can break pronunciation matches. Preview the change before confirming. If someone edits the note after the preview, reload the list and review the change again. **Undo** restores the last change to an existing note while the manager is open and the note is unchanged. Legacy cards require conversion to a VocabLab table before bulk editing.
+Expand a row and choose **Edit word**, or select one row and choose **Edit selected**. Change meanings and tags directly. Open **Examples, notes and plural** for the other fields. Use one line per meaning, example or note and separate tags with spaces. **Save changes** keeps the existing recording references and source links. **Cancel** discards the draft.
+
+Select multiple rows for bulk changes, or use the **Action** menu when editing one selected row. Add or remove word tags, append a note, set the language or replace exact text in one field. **Delete selected** removes rows from their source tables and keeps recordings. Changing a word or language can affect pronunciation matches. Convert legacy cards to a VocabLab table before editing.
+
+Preview bulk changes and check **Affected notes** before confirming. VocabLab checks each note against the preview before writing. If a note changed, refresh and preview again. If saving fails midway, VocabLab tries to restore the earlier edits and identifies any notes it could not restore. **Undo** restores the last edit while the manager is open and all affected notes remain unchanged.
 
 ### Export
 
@@ -68,7 +116,7 @@ Use **Edit selected** to add or remove tags, append a note, set the language or 
 
 ## Topic dictation
 
-Run **vocablab → Topic dictation**. Choose a Markdown note or folder, then **Scan vocabulary**. This reads the note or all Markdown notes in the folder and its subfolders. It leaves notes and word lists unchanged. The filename gives the topic and headings give sections. Open **Scan results** to see file paths, table line numbers, matched columns, word counts and reasons for skipping tables. **Which tables count?** includes a copyable template. **Check audio & preview → Preview prompts** shows the actual questions and audio sources.
+Run **VocabLab → Topic dictation**. Choose a Markdown note or folder, then **Scan vocabulary**. This reads the note or all Markdown notes in the folder and its subfolders. It leaves notes and word lists unchanged. The filename gives the topic and headings give sections. Open **Scan results** to see file paths, table line numbers, matched columns, word counts and reasons for skipping tables. **Which tables count?** includes a copyable template. **Check audio & preview → Preview prompts** shows the actual questions and audio sources.
 
 By default the scanner accepts VocabLab lists and custom Markdown tables. The header and separator must have the same number of columns. It uses the first matching header from left to right, ignoring case. Accepted headers are `Word`, `单词`, `词汇`, `Deutsch`, `German`, `Wort`, `德语`, `德文`, `English`, `英语` and `英文`. Prose, fenced code, dictation reports and unrelated tables are skipped. In a custom table, the first occurrence of a word per section and language wins. Empty words and words over 200 characters are skipped.
 
@@ -112,13 +160,13 @@ The attachments folder contains `voice.db` (newline-delimited JSON with embedded
 
 ## Look up words
 
-1. Open **Settings → vocablab** and add a local MDX dictionary or a web dictionary. Check **In use** for each source you want to query.
+1. Open **Settings → VocabLab** and add a local MDX dictionary or a web dictionary. Check **In use** for each source you want to query.
 2. Select a word or phrase in the editor, Reading view, or another selectable Obsidian view and run **vocablab: Look up selection**. You can also type or paste into the vocablab search field.
 3. Use **Insert into notes** to insert a collapsible local dictionary entry or a web dictionary link at the original editor cursor. Without an active source editor, choose a note to append the result above its word list. This action works independently of **Save to word list**.
 
 ### One dictionary list across devices
 
-In **Settings → vocablab → Dictionaries**, set **Dictionary folder on this device** once. Use **Browse vault** or enter a path, then **Save folder**. The choice stays in local storage for this vault. **Reset** clears it. The fallback is `Dictionaries` in the vault, unless a compatible `desktopDictionaryFolder` was supplied when migrating a desktop setup. Mobile always ignores that desktop default.
+In **Settings → VocabLab → Dictionaries**, set **Dictionary folder on this device** once. Use **Browse vault** or enter a path, then **Save folder**. The choice stays in local storage for this vault. **Reset** clears it. The fallback is `Dictionaries` in the vault, unless a compatible `desktopDictionaryFolder` was supplied when migrating a desktop setup. Mobile always ignores that desktop default.
 
 - **Dictionary folder** stores just the shared relative name, such as `Oxford` or `Oxford/English.mdx`. Use `.` for all MDX files directly in the selected folder. Files in nested folders need their own entries.
 - Example for `Oxford`: set `F:\Books` on one PC, `D:\My Dictionaries` on another, `/Users/me/Books` on macOS, or `Dictionaries` on mobile. Keep the `Oxford` subfolder under each. Sync the plugin settings, including `data.json`, to share the list. VocabLab does not transfer dictionary files.
@@ -127,7 +175,7 @@ In **Settings → vocablab → Dictionaries**, set **Dictionary folder on this d
 
 For web dictionaries, paste an HTTPS search URL such as `https://www.verbformen.com/?w=Bahn`. vocablab substitutes the selected text in known query parameters. Use `{query}` for custom parameters or path segments. Each dictionary can use **Iframe**, **Obsidian tab (desktop)**, or **Browser (auto-open)**. The desktop tab uses Obsidian's **Web viewer** core plugin. On mobile, that mode offers an **Open dictionary in browser** link in the result card. Some sites prohibit iframe embedding.
 
-In **Settings → vocablab → Dictionaries**, select a dictionary name to edit its location, language, device options and **Default expansion**. Use **In use** to enable or disable a source. Choose **Search order** and use the arrows to move a dictionary or YouGlish. Grouping by language, type, format, status or device keeps the saved lookup order. **Remove** asks for confirmation and keeps dictionary files on disk.
+In **Settings → VocabLab → Dictionaries**, select a dictionary name to edit its location, language, device options and **Default expansion**. Use **In use** to enable or disable a source. Choose **Search order** and use the arrows to move a dictionary or YouGlish. Grouping by language, type, format, status or device keeps the saved lookup order. **Remove** asks for confirmation and keeps dictionary files on disk.
 
 Run **Reverse dictionary lookup** to search the selected text inside local definitions. New lookups and local reverse lookups use the saved order. **Automatic** expands a lone local result card or local cards in a reverse lookup. The **YouGlish** row controls the optional video card. On supported desktop clients, expand the card to play videos inside the lookup view. **Open in YouGlish** is available as a manual fallback, including on mobile.
 
@@ -135,27 +183,37 @@ In desktop Web viewer, select text and run **Look up selection**. To look up cop
 
 **Back** and **Forward** revisit results from the current view. **Lookup history** keeps the latest distinct queries on this device for the current vault. Set **Lookup history limit** to 10, 25, 50, 100, or 200 (the default). Lowering it removes the oldest entries. Search within the history, filter by language, delete individual records, or clear all history. Select rows, enter a Markdown list path and optional tags, then click **Save to word list**.
 
-## Ebook examples
+## Vault examples
 
-1. Copy a DRM-free EPUB into the vault, for example `Books/Example.epub`.
-2. In **Settings → vocablab → Ebook examples**, enter the vault-relative path of the EPUB or its folder, choose the book language, and click **Add**. Folder sources include EPUB files in subfolders.
-3. Look up a word or phrase and expand **Ebook examples**. Filter by language or book. Click **Insert into note** to quote a sentence with its book and chapter. For a lookup typed into the lookup pane, leave one note open in editing mode so vocablab can identify the destination.
+Look up a word or phrase and expand **Vault examples**. The first expansion builds a device-local index of ordinary vault Markdown through Obsidian's public Vault API. Later lookups query the index; file events update changed notes. There is no disk-wide scan, external service or upload for examples.
 
-Opening the card for the first time builds the index on that device. Indexes are cached in local browser storage and rebuilt when the EPUB's size or modification time changes. The EPUB must be available locally on each device. The reader accepts up to 48 MiB per file and displays up to 30 results per search. This feature indexes text from EPUB files.
+**Settings → VocabLab → Vault examples** supports individual files and folders in include/exclude lists. An empty include list covers all normal vault Markdown. Unknown languages remain searchable; the optional result filter accepts language codes such as `en`, `de`, `zh`. Metadata, comments, navigation, formulas, program code blocks and VocabLab word lists are excluded. Set `vocablab-exclude: true` in a note's frontmatter to exclude it. Ordinary prose, lists, quotes and image captions are included.
+
+Smart Media Notes imports are searchable immediately after indexing. Imported block IDs link directly to paragraphs. Ordinary notes use heading, line and sentence context without modifying the note. `smn-transcript` is handled separately: spoken text spans cue boundaries, source configuration and timestamps are omitted from examples, and results can reopen the corresponding media time when Smart Media Notes is enabled. Existing transcript links are also supported.
+
+Results highlight the phrase, prioritize the current note and related imported material, and merge identical sentences with their sources. Click a source to open it or **Insert into note** to add a quoted sentence with a citation. Keep the destination note in editing mode for insertion. Up to 30 distinct examples and 20 locations per sentence are shown.
+
+Progress and partial results are explicit. **Pause indexing**, **Refresh / resume**, skipped-file details, **Rebuild index** and **Clear cache** are available. Device storage errors are reported; current in-memory results still work. Cache is held in per-vault IndexedDB on each device and is not written into or synced with the vault. Mobile builds its own cache after syncing Markdown; it does not need the original ebook or a converter.
+
+To bound mobile memory, the current limits are 2 MiB per note, 64 KiB per source line, 25,000 sentences per note, 250,000 sentences total and 32 million indexed text characters. Skipped notes and limits appear in the result details. Narrow the include folders or split large imported chapters as needed. See [validation and benchmark notes](docs/vault-examples-validation.md).
+
+Examples now use Vault Markdown only. Import EPUB books with Smart Media Notes, or convert PDFs to Markdown externally, then include those notes in this index. VocabLab no longer opens or indexes raw EPUB files. Existing source books are left in place; old EPUB settings and caches are no longer used.
+
+For desktop dictionary conversion and mobile offline setup, see [offline dictionaries](docs/offline-dictionaries.md).
 
 ## Notes and existing installations
 
 Run **Open vocabulary book** for the most recently saved list. Use **Vocabulary dictation** from a list to practice its entries, or **Topic dictation** to scan other Markdown files.
 
-Note cards store a reference ID and load the definition, CSS, and audio from the dictionary configured on the current device. Under **Settings → vocablab**, adjust note definition width, maximum expanded height, font size, and padding. Width, font scaling, and padding apply in both card states. Long definitions scroll within the expanded height limit. Existing snapshot-based cards still render. Reference counts update on note edits and deletions. The recovery index lets vocablab restore reference IDs after undoing an edit or restoring a note.
+Note cards store a reference ID and load the definition, CSS, and audio from the dictionary configured on the current device. Under **Settings → VocabLab**, adjust note definition width, maximum expanded height, font size, and padding. Width, font scaling, and padding apply in both card states. Long definitions scroll within the expanded height limit. Existing snapshot-based cards still render. Reference counts update on note edits and deletions. The recovery index lets VocabLab restore reference IDs after undoing an edit or restoring a note.
 
-Under **Settings → vocablab → Attachments**, enter a folder path relative to the vault root and click **Save folder**. New installations use `attachments/` by default. Existing folder selections are kept, and installations with data in `YouGlish attachments/` and no saved folder selection continue to use that folder. vocablab moves the vocabulary, reference indexes, and its exports without replacing existing destination files. Older notes that reference snapshots by path still read them from the original folder. When syncing, keep the configured attachments folder and any legacy snapshots with your notes. Configure each device's dictionary paths separately.
+Under **Settings → VocabLab → Attachments**, enter a folder path relative to the vault root and click **Save folder**. New installations use `attachments/` by default. Existing folder selections are kept, and installations with data in `YouGlish attachments/` and no saved folder selection continue to use that folder. VocabLab moves the vocabulary, reference indexes, and its exports without replacing existing destination files. Older notes that reference snapshots by path still read them from the original folder. When syncing, keep the configured attachments folder and any legacy snapshots with your notes. Configure each device's dictionary paths separately.
 
 ## Data and network access
 
 VocabLab reads local dictionaries on the device. Desktop can read explicitly configured files outside the vault. Mobile uses files inside the vault. Lookup history is device-local. Markdown word lists, reports, worksheets, attachments and settings may be shared by your vault sync tools. Review [recording storage and sync](#storage-and-recordings) before sharing a vault.
 
-Configured web dictionaries receive the query when opened. The desktop YouGlish widget runs in a cookie-isolated iframe served from a local loopback address. Opening the player or browser link sends the query to YouGlish and may load YouTube content. Disable unwanted sources in **Settings → vocablab → Dictionaries**.
+Configured web dictionaries receive the query when opened. The desktop YouGlish widget runs in a cookie-isolated iframe served from a local loopback address. Opening the player or browser link sends the query to YouGlish and may load YouTube content. Disable unwanted sources in **Settings → VocabLab → Dictionaries**.
 
 ## Development
 
@@ -167,3 +225,5 @@ npm run build
 ```
 
 `npm run dev` watches the TypeScript sources. `npm run build` type-checks and bundles the plugin. See the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+Source layout follows the feature being changed: `reading/` owns Markdown word lists and their import/export; `study/` owns practice, history and recordings; `vaultExamples*`, `vaultText.ts` and `vaultCache.ts` own vault example search. Shared UI helpers live in `ui.ts`, and the shared dictation comparison and ordering algorithms live in `study/algorithms.ts`. Keep dictionary parsing, device file access and presentation separate because desktop and mobile use different file adapters. `mobileMdictScanner.ts` is also injected into js-mdict by `esbuild.mobile-mdict.mjs`; it is required even where static references appear sparse.

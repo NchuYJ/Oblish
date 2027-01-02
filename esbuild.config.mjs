@@ -9,7 +9,7 @@ const notices = ['LICENSE', 'THIRD_PARTY_NOTICES.md']
 	.join('\n\n')
 	.replaceAll('*/', '* /');
 const banner = `/*!
-Oblish is bundled by esbuild. See src/main.ts for the source entry point.
+VocabLab is bundled by esbuild. See src/main.ts for the source entry point.
 
 ${notices}
 */

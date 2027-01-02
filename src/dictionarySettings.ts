@@ -1,11 +1,10 @@
 import { relativePath, sourceLocation } from "./dictionaryPaths";
 export { sourceLocation, sourceMatches } from "./dictionaryPaths";
 import { displayFolderSettings, localPathInput, VaultPathPicker } from "./dictionaryFolderSettings";
-import { asyncUi } from "./asyncUi";
-import { withIcon } from "./ui";
+import { asyncUi, withIcon } from "./ui";
 import { isRecord } from "./jsonValues";
 import { App, Modal, Platform, Setting } from "obsidian";
-import type OblishPlugin from "./main";
+import type VocabLabPlugin from "./main";
 
 export type WebOpenMode = "iframe" | "browser" | "webviewer";
 type ResultExpansion = "auto" | "expanded" | "collapsed";
@@ -31,7 +30,7 @@ export function dictionaryOrder(sources: DictionarySource[], youGlishPosition?: 
   return ordered;
 }
 
-function saveOrder(plugin: OblishPlugin, order: ReturnType<typeof dictionaryOrder>) {
+function saveOrder(plugin: VocabLabPlugin, order: ReturnType<typeof dictionaryOrder>) {
   const dictionaries = order.filter((item) => item !== "youglish");
   const position = order.indexOf("youglish");
   return plugin.updateSettings({ dictionaries, youGlishPosition: position < dictionaries.length ? position : undefined });
@@ -86,10 +85,10 @@ function addExpansionSelect(
   return select;
 }
 
-export function displayDictionarySettings(container: HTMLElement, plugin: OblishPlugin, refresh: () => void): void {
+export function displayDictionarySettings(container: HTMLElement, plugin: VocabLabPlugin, refresh: () => void): void {
   const clearChecks = displayFolderSettings(container, plugin, () => render());
   new Setting(container).setName("Device profile")
-    .setDesc(`Automatically detected: ${plugin.detectedDevice}. Enter an alias to override it on this device.`)
+    .setDesc(`Detected ${plugin.detectedDevice}. Optional alias for this device.`)
     .addText((input) => input.setPlaceholder(plugin.detectedDevice).setValue(plugin.deviceOverride)
       .onChange((value) => { plugin.setDeviceProfile(value.trim()); render(); }));
 
@@ -118,7 +117,7 @@ export function displayDictionarySettings(container: HTMLElement, plugin: Oblish
       input?.scrollIntoView({ block: "nearest" });
     });
   }
-  const hint = panel.createEl("small", { cls: "vl-source-hint" });
+  const hint = panel.createEl("small", { cls: "vl-source-hint setting-item-description" });
   const list = panel.createDiv({ cls: "vl-source-list" });
   list.addEventListener("input", clearChecks);
   const languageLabel = (key: string) =>
@@ -244,13 +243,13 @@ export function displayDictionarySettings(container: HTMLElement, plugin: Oblish
   render();
 }
 
-function updateSource(plugin: OblishPlugin, id: string, changes: Partial<DictionarySource>) {
+function updateSource(plugin: VocabLabPlugin, id: string, changes: Partial<DictionarySource>) {
   return plugin.updateSettings({
     dictionaries: plugin.settings.dictionaries.map((item) => item.id === id ? { ...item, ...changes } : item),
   });
 }
 
-async function addSource(plugin: OblishPlugin, kind: DictionarySource["kind"], id: string): Promise<void> {
+async function addSource(plugin: VocabLabPlugin, kind: DictionarySource["kind"], id: string): Promise<void> {
   await plugin.updateSettings({ dictionaries: [...plugin.settings.dictionaries, {
     id, name: "", location: "", language: "", device: "",
     useFolder: kind === "local" || undefined, inUse: false, kind, format: kind === "local" ? "mdx" : "iframe",
@@ -258,7 +257,7 @@ async function addSource(plugin: OblishPlugin, kind: DictionarySource["kind"], i
 }
 
 function renderSource(
-  row: HTMLElement, plugin: OblishPlugin, source: DictionarySource,
+  row: HTMLElement, plugin: VocabLabPlugin, source: DictionarySource,
   refresh: () => void, refreshSettings: () => void, describe: () => void,
 ): void {
   const update = (changes: Partial<DictionarySource>) => {
@@ -357,7 +356,8 @@ class DevicePathsModal extends Modal {
 
   onOpen(): void {
     this.setTitle("Dictionary paths by device");
-    this.contentEl.createEl("p", { text: "These overrides are shared by profile. Use a vault path on mobile. Remove an override to use the dictionary folder again." });
+    this.contentEl.addClass("vl-dialog");
+    this.contentEl.createDiv({ cls: "setting-item-description", text: "Use a vault path on mobile. Remove an override to use the dictionary folder." });
     const table = this.contentEl.createDiv();
     const edits: { device: HTMLInputElement; path: HTMLInputElement }[] = [];
     const addRow = (device: string, path: string) => {

@@ -1,10 +1,9 @@
-import { asyncUi } from "./asyncUi";
+import { asyncUi } from "./ui";
 import { MarkdownRenderChild, MarkdownView, Platform } from "obsidian";
 import type { Editor } from "obsidian";
-import type OblishPlugin from "./main";
+import type VocabLabPlugin from "./main";
 import { resolveVocabularyEntry } from "./noteDictionaryEntry";
-import { compareDictation } from "./dictationCheck";
-import { exampleTracks } from "./dictationOrder";
+import { compareDictation, exampleTracks } from "./study/algorithms";
 
 export const DICTATION_BLOCK = "youglish-dictation";
 type Mode = "word" | "example";
@@ -43,7 +42,7 @@ function parseExercise(source: string): Exercise | undefined {
 }
 
 export function renderDictationBlock(
-  plugin: OblishPlugin, source: string, element: HTMLElement, path: string,
+  plugin: VocabLabPlugin, source: string, element: HTMLElement, path: string,
   addChild: (child: MarkdownRenderChild) => void,
 ): void {
   const exercise = parseExercise(source);
@@ -122,7 +121,7 @@ export function renderDictationBlock(
   }));
 }
 
-async function loadQuestion(plugin: OblishPlugin, exercise: Exercise): Promise<{ answer: string; url: string }> {
+async function loadQuestion(plugin: VocabLabPlugin, exercise: Exercise): Promise<{ answer: string; url: string }> {
   const entry = await resolveVocabularyEntry(plugin.app.vault, exercise.reference,
     plugin.settings.dictionaries, plugin.dictionaryDevice);
   const tracks = entry.pronunciations ?? [];

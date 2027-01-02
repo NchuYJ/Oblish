@@ -4,7 +4,7 @@ import { ensureAttachmentFolder } from '../attachmentPaths';
 import { grade, stats, practiceOptions, restoreOptions, restoreQuestion, wordListAction } from './core';
 import type { Round, Options, Question } from './core';
 import { VoiceDB, Player } from './voice';
-import { compareDictation } from '../dictationCheck';
+import { compareDictation } from './algorithms';
 
 export function button(el: HTMLElement, text: string, run: () => unknown, primary = false) {
 	const b = el.createEl('button', { text, cls: primary ? 'mod-cta' : '' });

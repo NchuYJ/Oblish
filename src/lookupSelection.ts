@@ -31,6 +31,6 @@ export async function selectedWebViewText(container: HTMLElement): Promise<strin
 }
 
 export function browserBookmarklet(vault: string): string {
-  const base = `obsidian://oblish-lookup?vault=${encodeURIComponent(vault)}&text=`;
+  const base = `obsidian://vocablab-lookup?vault=${encodeURIComponent(vault)}&text=`;
   return `javascript:(()=>{const text=window.getSelection()?.toString().trim();if(text)location.href=${JSON.stringify(base)}+encodeURIComponent(text)})()`;
 }

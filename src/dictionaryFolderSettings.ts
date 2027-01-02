@@ -1,7 +1,7 @@
 import { App, FuzzySuggestModal, Setting, TFolder } from 'obsidian';
 import type { DictionarySource } from './dictionarySettings';
-import type OblishPlugin from './main';
-import { asyncUi } from './asyncUi';
+import type VocabLabPlugin from './main';
+import { asyncUi } from './ui';
 import { deviceFolder, FOLDER_KEY, folderPath, relativePath, sourceLocation } from './dictionaryPaths';
 import { dictionaryFiles, fileName, isCompanion, MOBILE_FILE_LIMIT } from './localDictionaryFiles';
 
@@ -34,7 +34,7 @@ export class VaultPathPicker extends FuzzySuggestModal<string> {
 	}
 }
 
-export function displayFolderSettings(container: HTMLElement, plugin: OblishPlugin, refresh: () => void) {
+export function displayFolderSettings(container: HTMLElement, plugin: VocabLabPlugin, refresh: () => void) {
 	const platform = plugin.dictionaryPlatform;
 	const mobile = platform === 'mobile';
 	new Setting(container)
@@ -50,7 +50,7 @@ export function displayFolderSettings(container: HTMLElement, plugin: OblishPlug
 	});
 	input.value = plugin.dictionaryFolder;
 	const actions = panel.createDiv({ cls: 'youglish-dictionary-actions' });
-	const status = panel.createDiv({ attr: { role: 'status' } });
+	const status = panel.createDiv({ cls: 'setting-item-description', attr: { role: 'status' } });
 	const browse = actions.createEl('button', { text: 'Browse vault', type: 'button' });
 	const save = actions.createEl('button', { text: 'Save folder', cls: 'mod-cta', type: 'button' });
 	const reset = actions.createEl('button', { text: 'Reset', type: 'button' });
@@ -140,7 +140,7 @@ export function displayFolderSettings(container: HTMLElement, plugin: OblishPlug
 
 export function localPathInput(
 	cell: HTMLElement,
-	plugin: OblishPlugin,
+	plugin: VocabLabPlugin,
 	source: DictionarySource,
 	update: (changes: Partial<DictionarySource>) => Promise<void>,
 	refresh: () => void,
